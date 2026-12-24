@@ -15,7 +15,7 @@ function openMainWindow(): void {
   const window = new BrowserWindow({
     width: 1100,
     height: 760,
-    minWidth: 640,
+    minWidth: 820,
     minHeight: 420,
     autoHideMenuBar: true,
     webPreferences: {

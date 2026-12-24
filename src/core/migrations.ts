@@ -7,7 +7,19 @@ const migrations = [
      title TEXT NOT NULL,
      body TEXT NOT NULL,
      added_on TEXT NOT NULL
-   ) STRICT`
+   ) STRICT`,
+  // Only a Text Word has a sentence, which it keeps when its Text is deleted.
+  `CREATE TABLE words (
+     id INTEGER PRIMARY KEY AUTOINCREMENT,
+     written TEXT NOT NULL,
+     added_on TEXT NOT NULL,
+     added_at INTEGER NOT NULL,
+     text_id INTEGER REFERENCES texts (id) ON DELETE SET NULL,
+     start_at INTEGER,
+     end_at INTEGER,
+     sentence TEXT
+   ) STRICT;
+   CREATE INDEX words_by_text ON words (text_id)`
 ]
 
 export function migrate(db: DatabaseSync): void {

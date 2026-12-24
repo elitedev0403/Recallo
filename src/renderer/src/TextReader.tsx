@@ -1,48 +1,44 @@
 import { useState } from 'react'
-import type { Text } from '../../core/core'
+import { useCoreAccess, useCoreQuery } from './core-access'
+import { TextBody } from './TextBody'
+import { TextTitle } from './TextTitle'
+import { WordSidebar } from './WordSidebar'
 
-interface Props {
-  text: Text
-  onRename: (title: string) => void
-}
+export function TextReader({ id }: { id: number }) {
+  const { attempt, notify } = useCoreAccess()
+  const [openWordId, setOpenWordId] = useState<number | null>(null)
+  const text = useCoreQuery(() => window.recallo.getText(id), [id])
+  const highlights = useCoreQuery(() => window.recallo.listHighlights(id), [id])
 
-export function TextReader({ text, onRename }: Props) {
-  const [newTitle, setNewTitle] = useState<string | null>(null)
+  if (!text || !highlights) return null
+
+  const rename = (title: string) =>
+    attempt(async () => {
+      await window.recallo.renameText(id, title)
+    })
+
+  const mark = (start: number, end: number) =>
+    attempt(async () => {
+      const { outcome } = await window.recallo.markWord(id, start, end)
+      if (outcome === 'overlap') notify('Part of that is already marked.')
+    })
 
   return (
-    <article>
-      {newTitle === null ? (
-        <header>
-          <h1 title={text.title}>{text.title}</h1>
-          <button onClick={() => setNewTitle(text.title)}>Rename</button>
-        </header>
-      ) : (
-        <form
-          className="rename"
-          onSubmit={(event) => {
-            event.preventDefault()
-            onRename(newTitle)
-            setNewTitle(null)
-          }}
-        >
-          <input
-            aria-label="Title"
-            autoFocus
-            value={newTitle}
-            onFocus={(event) => event.target.select()}
-            onChange={(event) => setNewTitle(event.target.value)}
-            onKeyDown={(event) => event.key === 'Escape' && setNewTitle(null)}
-          />
-          <button className="primary" disabled={!newTitle.trim()}>
-            Save
-          </button>
-          <button type="button" onClick={() => setNewTitle(null)}>
-            Cancel
-          </button>
-        </form>
+    <div className="reader">
+      <article>
+        <TextTitle title={text.title} onRename={(title) => void rename(title)} />
+        <time dateTime={text.addedOn}>{text.addedOn}</time>
+        <TextBody
+          body={text.body}
+          highlights={highlights}
+          openWordId={openWordId}
+          onMark={(start, end) => void mark(start, end)}
+          onOpenWord={setOpenWordId}
+        />
+      </article>
+      {openWordId !== null && (
+        <WordSidebar key={openWordId} id={openWordId} onClose={() => setOpenWordId(null)} />
       )}
-      <time dateTime={text.addedOn}>{text.addedOn}</time>
-      <div className="body">{text.body}</div>
-    </article>
+    </div>
   )
 }

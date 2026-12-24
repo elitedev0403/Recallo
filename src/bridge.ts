@@ -1,7 +1,16 @@
 import type { Core } from './core/core'
 
 /** The Core commands and queries the interface may use. Nothing else crosses the bridge. */
-export const bridgeMethods = ['addText', 'listTexts', 'getText', 'renameText'] as const
+export const bridgeMethods = [
+  'addText',
+  'listTexts',
+  'getText',
+  'renameText',
+  'markWord',
+  'listHighlights',
+  'getWord',
+  'deleteWord'
+] as const
 
 export type BridgeMethod = (typeof bridgeMethods)[number]
 

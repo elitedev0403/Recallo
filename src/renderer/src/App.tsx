@@ -1,64 +1,83 @@
-import { useEffect, useState } from 'react'
-import type { Text, TextSummary } from '../../core/core'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { CoreAccessContext, useCoreAccess, useCoreQuery } from './core-access'
 import { NewText } from './NewText'
 import { TextReader } from './TextReader'
 
 export function App() {
-  const [texts, setTexts] = useState<TextSummary[]>([])
-  const [openText, setOpenText] = useState<Text | null>(null)
-  const [draft, setDraft] = useState('')
+  const [revision, setRevision] = useState(0)
   const [failure, setFailure] = useState<string | null>(null)
+  const [notice, setNotice] = useState<{ message: string } | null>(null)
 
-  /** Runs one user action, showing a message if it fails. */
-  const attempt = async (action: () => Promise<void>) => {
-    try {
-      await action()
-      setFailure(null)
-    } catch (error) {
-      setFailure(error instanceof Error ? error.message : String(error))
-    }
-  }
-
-  const refreshList = async () => setTexts(await window.recallo.listTexts())
+  const reportFailure = useCallback(
+    (error: unknown) => setFailure(error instanceof Error ? error.message : String(error)),
+    []
+  )
+  const attempt = useCallback(
+    async (action: () => Promise<void>) => {
+      try {
+        await action()
+        setFailure(null)
+        setRevision((current) => current + 1)
+      } catch (error) {
+        reportFailure(error)
+      }
+    },
+    [reportFailure]
+  )
+  const notify = useCallback((message: string) => setNotice({ message }), [])
 
   useEffect(() => {
-    void attempt(refreshList)
-  }, [])
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(null), 4000)
+    return () => clearTimeout(timer)
+  }, [notice])
+
+  const access = useMemo(
+    () => ({ attempt, reportFailure, notify, revision }),
+    [attempt, reportFailure, notify, revision]
+  )
+
+  return (
+    <CoreAccessContext value={access}>
+      <MainWindow failure={failure} />
+      <p className="notice" role="status">
+        {notice?.message}
+      </p>
+    </CoreAccessContext>
+  )
+}
+
+type View = { name: 'new-text' } | { name: 'text'; id: number }
+
+function MainWindow({ failure }: { failure: string | null }) {
+  const { attempt } = useCoreAccess()
+  const [view, setView] = useState<View>({ name: 'new-text' })
+  const [draft, setDraft] = useState('')
+  const texts = useCoreQuery(() => window.recallo.listTexts(), [])
 
   const save = () =>
     attempt(async () => {
       const added = await window.recallo.addText(draft)
       if (!added) return
       setDraft('')
-      setOpenText(added)
-      await refreshList()
-    })
-
-  const open = (id: number) =>
-    attempt(async () => setOpenText(await window.recallo.getText(id)))
-
-  const rename = (id: number, title: string) =>
-    attempt(async () => {
-      const renamed = await window.recallo.renameText(id, title)
-      setOpenText((current) => (current?.id === id ? renamed : current))
-      await refreshList()
+      setView({ name: 'text', id: added.id })
     })
 
   return (
     <div className="layout">
-      <nav aria-label="Texts">
-        <button className="primary" onClick={() => setOpenText(null)}>
+      <nav aria-label="Main">
+        <button className="primary" onClick={() => setView({ name: 'new-text' })}>
           New Text
         </button>
-        {texts.length === 0 && <p className="hint">Your saved Texts will appear here.</p>}
-        <ul>
-          {texts.map((text) => (
+        {texts?.length === 0 && <p className="hint">Your saved Texts will appear here.</p>}
+        <ul aria-label="Texts">
+          {texts?.map((text) => (
             <li key={text.id}>
               <button
                 className="text-link"
-                aria-current={text.id === openText?.id ? 'page' : undefined}
+                aria-current={view.name === 'text' && text.id === view.id ? 'page' : undefined}
                 title={text.title}
-                onClick={() => void open(text.id)}
+                onClick={() => setView({ name: 'text', id: text.id })}
               >
                 <span className="text-title">{text.title}</span>
                 <time dateTime={text.addedOn}>{text.addedOn}</time>
@@ -73,12 +92,8 @@ export function App() {
             Something went wrong: {failure}
           </p>
         )}
-        {openText ? (
-          <TextReader
-            key={openText.id}
-            text={openText}
-            onRename={(title) => void rename(openText.id, title)}
-          />
+        {view.name === 'text' ? (
+          <TextReader key={view.id} id={view.id} />
         ) : (
           <NewText draft={draft} onChange={setDraft} onSave={() => void save()} />
         )}

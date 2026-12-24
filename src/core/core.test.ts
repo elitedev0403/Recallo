@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { openCore, type Core } from './core'
+import { openCore, type Core, type MarkResult, type Text, type Word } from './core'
 
 let folder: string
 let now: Date
@@ -92,4 +92,116 @@ test('Texts are still there after a restart', () => {
   core = open()
 
   expect(core.getText(id)).toMatchObject({ title: 'Week 1', body: 'Week 1\nBody' })
+})
+
+/** Marks the first occurrence of `phrase`, or the first after `from`. */
+const mark = (text: Text, phrase: string, from = 0) => {
+  const start = text.body.indexOf(phrase, from)
+  return core.markWord(text.id, start, start + phrase.length)
+}
+
+/** The writing under each Highlight of a Text. */
+const highlighted = (text: Text) =>
+  core.listHighlights(text.id).map(({ start, end }) => text.body.slice(start, end))
+
+const markedWord = (result: MarkResult): Word => {
+  if (result.outcome !== 'marked') throw new Error(`Not marked: ${result.outcome}`)
+  return result.word
+}
+
+test('marking a word creates a Text Word with its original sentence', () => {
+  const text = core.addText('Lost City\nNobody knew where it was. They gave up.')!
+
+  const word = markedWord(mark(text, 'knew'))
+
+  expect(core.getWord(word.id)).toMatchObject({
+    written: 'knew',
+    addedOn: '2026-12-24',
+    sentence: 'Nobody knew where it was.',
+    text: { id: text.id, title: 'Lost City' }
+  })
+})
+
+test('only the marked position is highlighted when the word repeats', () => {
+  const text = core.addText('The city was a city of gold.')!
+
+  mark(text, 'city', 10)
+
+  expect(core.listHighlights(text.id)).toEqual([
+    { wordId: expect.any(Number), start: 15, end: 19 }
+  ])
+})
+
+test('a phrase snaps to whole words, leaving out spaces and punctuation', () => {
+  const text = core.addText("They didn't give up, well-known as they were.")!
+
+  expect(markedWord(core.markWord(text.id, 14, 20)).written).toBe('give up')
+  expect(markedWord(mark(text, 'dn')).written).toBe("didn't")
+  expect(markedWord(mark(text, 'known')).written).toBe('well-known')
+})
+
+test('a phrase across a line break is written on one line', () => {
+  const text = core.addText('They would never give\nup on the search.')!
+
+  expect(markedWord(mark(text, 'give\nup'))).toMatchObject({
+    written: 'give up',
+    sentence: 'They would never give up on the search.'
+  })
+})
+
+test('marking where there is no word saves nothing', () => {
+  const text = core.addText('Wait ... what?')!
+
+  expect(mark(text, ' ... ')).toEqual({ outcome: 'no-word' })
+  expect(core.listHighlights(text.id)).toEqual([])
+})
+
+test('marks in one Text cannot overlap, but may touch', () => {
+  const text = core.addText('They give up today.')!
+  mark(text, 'give up')
+
+  expect(mark(text, 'up today')).toEqual({ outcome: 'overlap' })
+  expect(mark(text, 'give')).toEqual({ outcome: 'overlap' })
+  expect(mark(text, 'today').outcome).toBe('marked')
+  expect(highlighted(text)).toEqual(['give up', 'today'])
+})
+
+test('titles and initials do not cut the original sentence short', () => {
+  const text = core.addText('It rained. Mr. Smith met Dr. Lee in the lobby. They left.')!
+
+  expect(markedWord(mark(text, 'lobby')).sentence).toBe('Mr. Smith met Dr. Lee in the lobby.')
+})
+
+test('the same word marked in two Texts is two Words', () => {
+  const first = core.addText('A bank of the river.')!
+  const second = core.addText('The bank was closed.')!
+
+  const inFirst = markedWord(mark(first, 'bank'))
+  const inSecond = markedWord(mark(second, 'bank'))
+
+  expect(inFirst.id).not.toBe(inSecond.id)
+  expect(inFirst.sentence).toBe('A bank of the river.')
+  expect(inSecond.sentence).toBe('The bank was closed.')
+  expect(highlighted(first)).toEqual(['bank'])
+})
+
+test('deleting a Text Word removes its Highlight and it can be marked again', () => {
+  const text = core.addText('They give up today.')!
+  const { id } = markedWord(mark(text, 'give up'))
+
+  core.deleteWord(id)
+
+  expect(core.getWord(id)).toBeNull()
+  expect(core.listHighlights(text.id)).toEqual([])
+  expect(mark(text, 'give').outcome).toBe('marked')
+})
+
+test('Highlights are still there after a restart', () => {
+  const text = core.addText('They give up today.')!
+  mark(text, 'give up')
+  core.close()
+
+  core = open()
+
+  expect(highlighted(text)).toEqual(['give up'])
 })
