@@ -22,7 +22,7 @@ Recallo stays in the tray when you close its window; quit it from the tray icon.
 - **Ctrl+Alt+S** saves the writing selected in any program as a Text. Programs running as administrator don't allow this.
 - **Ctrl+Alt+A** opens a small popup for adding a Word. It may not appear over games in exclusive fullscreen; borderless mode works.
 
-Recallo tells you what it saved through Windows notifications, which Do Not Disturb hides.
+You can change both hotkeys in Settings. Recallo tells you what it saved through Windows notifications, which Do Not Disturb hides.
 
 ## Check
 

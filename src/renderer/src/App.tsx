@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CoreAccessContext, useCoreAccess, useCoreQuery } from './core-access'
 import { NewText } from './NewText'
 import { Reminder } from './Reminder'
+import { Settings } from './Settings'
 import { TextReader } from './TextReader'
 import { WordList } from './WordList'
 
@@ -52,7 +53,7 @@ export function App() {
   )
 }
 
-type View = { name: 'new-text' } | { name: 'words' } | { name: 'text'; id: number }
+type View = { name: 'new-text' } | { name: 'words' } | { name: 'settings' } | { name: 'text'; id: number }
 
 function MainWindow({ failure }: { failure: string | null }) {
   const { attempt } = useCoreAccess()
@@ -96,6 +97,13 @@ function MainWindow({ failure }: { failure: string | null }) {
             </li>
           ))}
         </ul>
+        <button
+          className="settings-link"
+          aria-current={view.name === 'settings' ? 'page' : undefined}
+          onClick={() => setView({ name: 'settings' })}
+        >
+          Settings
+        </button>
       </nav>
       <main>
         {failure && (
@@ -112,6 +120,7 @@ function MainWindow({ failure }: { failure: string | null }) {
           />
         )}
         {view.name === 'words' && <WordList texts={texts ?? []} />}
+        {view.name === 'settings' && <Settings />}
         {view.name === 'new-text' && (
           <NewText draft={draft} onChange={setDraft} onSave={() => void save()} />
         )}

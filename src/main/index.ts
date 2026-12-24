@@ -1,8 +1,10 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, dialog, globalShortcut, ipcMain } from 'electron'
+import { app, dialog, ipcMain } from 'electron'
 import { bridgeMethods, channelFor, shellMethods, type Shell } from '../bridge'
 import { openCore, type Core } from '../core/core'
+import { hotkeyLabel } from '../hotkey-label'
+import { startHotkeys } from './hotkeys'
 import { announceChange, showMainWindow } from './main-window'
 import { notify } from './notify'
 import { closePopup, preparePopup, showPopup } from './popup'
@@ -10,7 +12,7 @@ import { saveSelectedText } from './save-text'
 import { startedWithWindows, startWithWindows } from './startup'
 import { showTray } from './tray'
 
-function connectBridge(core: Core): void {
+function connectBridge(core: Core, shell: Shell): void {
   for (const method of bridgeMethods) {
     const call = core[method] as (...args: unknown[]) => unknown
     ipcMain.handle(channelFor(method), (event, ...args) => {
@@ -19,18 +21,9 @@ function connectBridge(core: Core): void {
       return result
     })
   }
-  const shell: Shell = { closePopup }
   for (const method of shellMethods) {
-    ipcMain.handle(channelFor(method), () => shell[method]())
-  }
-}
-
-function registerHotkeys(core: Core): void {
-  if (!globalShortcut.register('Control+Alt+S', () => void saveSelectedText(core))) {
-    notify('Ctrl+Alt+S is not available', 'Another program is using it, so it cannot save a Text.')
-  }
-  if (!globalShortcut.register('Control+Alt+A', showPopup)) {
-    notify('Ctrl+Alt+A is not available', 'Another program is using it, so it cannot add a Word.')
+    const call = shell[method] as (...args: unknown[]) => unknown
+    ipcMain.handle(channelFor(method), (_event, ...args) => call(...args))
   }
 }
 
@@ -50,10 +43,29 @@ function start(): void {
     return
   }
   app.on('will-quit', () => core.close())
-  connectBridge(core)
+
+  const hotkeys = startHotkeys(core, {
+    saveText: () => void saveSelectedText(core),
+    addWord: showPopup
+  })
+  connectBridge(core, {
+    closePopup,
+    getHotkeyState: hotkeys.getState,
+    changeHotkey: hotkeys.change,
+    resetHotkeys: hotkeys.reset,
+    pauseHotkeys: hotkeys.pause,
+    resumeHotkeys: hotkeys.resume
+  })
   showTray()
   preparePopup()
-  registerHotkeys(core)
+  const { hotkeys: wanted, unavailable } = hotkeys.getState()
+  for (const action of unavailable) {
+    notify(
+      `${hotkeyLabel(wanted[action])} is not available`,
+      'Another program is using it. You can choose another hotkey in Settings.',
+      showMainWindow
+    )
+  }
   startWithWindows()
   if (!startedWithWindows()) showMainWindow()
 }

@@ -1,4 +1,4 @@
-import type { Core } from './core/core'
+import type { Core, Hotkeys } from './core/core'
 
 /** The Core commands and queries the interface may use. Nothing else crosses the bridge. */
 export const bridgeMethods = [
@@ -20,12 +20,38 @@ export const bridgeMethods = [
 
 export type BridgeMethod = (typeof bridgeMethods)[number]
 
+export type HotkeyAction = keyof Hotkeys
+
+export interface HotkeyState {
+  hotkeys: Hotkeys
+  /** Hotkeys that another program has taken. */
+  unavailable: HotkeyAction[]
+}
+
+/** Unless the outcome is "changed", the old hotkeys keep working. */
+export type HotkeyChange =
+  | { outcome: 'changed' }
+  | { outcome: 'used-by-recallo' }
+  | { outcome: 'taken'; accelerator: string }
+
 /** What the interface may ask of the Shell. */
 export interface Shell {
   closePopup(): void
+  getHotkeyState(): HotkeyState
+  changeHotkey(action: HotkeyAction, accelerator: string): HotkeyChange
+  resetHotkeys(): HotkeyChange
+  pauseHotkeys(): void
+  resumeHotkeys(): void
 }
 
-export const shellMethods = ['closePopup'] as const satisfies (keyof Shell)[]
+export const shellMethods = [
+  'closePopup',
+  'getHotkeyState',
+  'changeHotkey',
+  'resetHotkeys',
+  'pauseHotkeys',
+  'resumeHotkeys'
+] as const satisfies (keyof Shell)[]
 
 export type Bridge = {
   [M in BridgeMethod]: (...args: Parameters<Core[M]>) => Promise<ReturnType<Core[M]>>
