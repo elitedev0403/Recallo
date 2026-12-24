@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CoreAccessContext, useCoreAccess, useCoreQuery } from './core-access'
 import { NewText } from './NewText'
+import { Reminder } from './Reminder'
 import { TextReader } from './TextReader'
 import { WordList } from './WordList'
 
@@ -100,6 +101,7 @@ function MainWindow({ failure }: { failure: string | null }) {
             Something went wrong: {failure}
           </p>
         )}
+        <Reminder />
         {view.name === 'text' && (
           <TextReader
             key={view.id}
