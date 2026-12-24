@@ -1,0 +1,34 @@
+{
+  "name": "recallo",
+  "productName": "Recallo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Desktop vocabulary app for a Korean speaker learning English",
+  "author": "elitedev0403",
+  "main": "out/main/index.js",
+  "engines": {
+    "node": ">=22.16"
+  },
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "start": "electron-vite build && electron-vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.2",
+    "electron-vite": "^6.0.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
