@@ -18,6 +18,17 @@ export function backUp(db: DatabaseSync, folder: string, day: string): void {
   db.prepare('VACUUM INTO ?').run(unfinished)
   renameSync(unfinished, pathFor(folder, day))
 
+  removeOutdated(folder)
+}
+
+/** Today's backup is safe by now, so a file that can't be removed is left for the next time. */
+function removeOutdated(folder: string): void {
   const outdated = readdirSync(folder).filter((name) => backupName.test(name)).sort().slice(0, -KEPT)
-  for (const name of outdated) rmSync(join(folder, name))
+  for (const name of outdated) {
+    try {
+      rmSync(join(folder, name))
+    } catch {
+      continue
+    }
+  }
 }

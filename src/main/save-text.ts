@@ -1,4 +1,5 @@
 import type { Core } from '../core/core'
+import { errorMessage } from '../error-message'
 import { announceChange, showMainWindow } from './main-window'
 import { notify } from './notify'
 import { copySelectedText } from './selection'
@@ -18,7 +19,7 @@ export async function saveSelectedText(core: Core): Promise<void> {
       notify('Nothing was saved', 'No selected text was found. Select some writing and try again.')
     }
   } catch (error) {
-    notify('Nothing was saved', error instanceof Error ? error.message : String(error))
+    notify('Nothing was saved', errorMessage(error))
   } finally {
     saving = false
   }

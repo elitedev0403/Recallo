@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { powerMonitor, shell } from 'electron'
 import type { Core } from '../core/core'
+import { errorMessage } from '../error-message'
 import { notify } from './notify'
 
 const TEN_MINUTES = 10 * 60 * 1000
@@ -17,8 +18,7 @@ export function startBackups(core: Core): void {
       const today = new Date().toDateString()
       if (reportedOn === today) return
       reportedOn = today
-      const reason = error instanceof Error ? error.message : String(error)
-      notify('Recallo could not back up your data', `Your older backups are untouched. ${reason}`)
+      notify('Recallo could not back up your data', `Your older backups are untouched. ${errorMessage(error)}`)
     }
   }
 

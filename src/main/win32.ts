@@ -1,4 +1,5 @@
 import koffi from 'koffi'
+import { wait } from './wait'
 
 /** The few Windows functions Recallo needs that Electron does not offer. */
 
@@ -14,6 +15,9 @@ const GetClipboardFormatNameW = user32.func(
 )
 const GetClipboardData = user32.func('void * __stdcall GetClipboardData(uint32 format)')
 const SetClipboardData = user32.func('void * __stdcall SetClipboardData(uint32 format, void *data)')
+const RegisterClipboardFormatW = user32.func(
+  'uint32 __stdcall RegisterClipboardFormatW(str16 name)'
+)
 const GetClipboardSequenceNumber = user32.func('uint32 __stdcall GetClipboardSequenceNumber()')
 const CreateWindowExW = user32.func(
   `void * __stdcall CreateWindowExW(uint32 exStyle, str16 className, str16 name, uint32 style,
@@ -35,8 +39,6 @@ const GlobalSize = kernel32.func('size_t __stdcall GlobalSize(void *memory)')
 const RtlMoveMemory = kernel32.func(
   'void __stdcall RtlMoveMemory(void *destination, void *source, size_t size)'
 )
-
-const wait = (milliseconds: number) => new Promise((done) => setTimeout(done, milliseconds))
 
 // --- Windows ---
 
@@ -127,8 +129,21 @@ export const writeClipboard = (contents: ClipboardContents): Promise<void> =>
     }
   })
 
-export const readClipboardText = (): Promise<string> =>
-  withClipboard(() => readFormat(UNICODE_TEXT)?.toString('utf16le').split('\0')[0] ?? '')
+/**
+ * VS Code and editors made from it copy the whole line when nothing is selected, and say so in
+ * the data that web pages may add to a copy.
+ */
+const copiedWithoutSelection = () =>
+  readFormat(RegisterClipboardFormatW('Chromium Web Custom MIME Data Format'))?.includes(
+    Buffer.from('"isFromEmptySelection":true', 'utf16le')
+  ) ?? false
+
+/** The text of a copied selection, or an empty string if there was no selection or no text. */
+export const readCopiedSelection = (): Promise<string> =>
+  withClipboard(() => {
+    if (copiedWithoutSelection()) return ''
+    return readFormat(UNICODE_TEXT)?.toString('utf16le').split('\0')[0] ?? ''
+  })
 
 // --- Keyboard ---
 

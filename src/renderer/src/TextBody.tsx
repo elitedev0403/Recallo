@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactNode } from 'react'
+import { useMemo, useRef, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import type { Highlight } from '../../core/core'
 import { findWords } from '../../core/writing'
 
@@ -60,28 +60,54 @@ export function TextBody({ body, highlights, openWordId, onMark, onOpenWord }: P
     return before.toString().length
   }
 
-  const finishPointing = (event: MouseEvent) => {
-    const selection = window.getSelection()
-    const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null
-    selection?.removeAllRanges()
-    // The first click of a double click has already done the work.
-    if (event.detail > 1 || !container.current) return
+  /** The place in the writing nearest to the pointer, even when it is outside the writing. */
+  const placeAt = ({ clientX, clientY }: { clientX: number; clientY: number }) => {
+    const { left, right, top, bottom } = container.current!.getBoundingClientRect()
+    const place = document.caretPositionFromPoint(
+      Math.min(Math.max(clientX, left + 1), right - 1),
+      Math.min(Math.max(clientY, top + 1), bottom - 1)
+    )
+    return place && container.current!.contains(place.offsetNode) ? place : null
+  }
 
-    const inside = (node: Node) => container.current!.contains(node)
-    const elementAt = (node: Node) => (node instanceof Element ? node : node.parentElement)
-    const dragged = range && !range.collapsed && range.toString().trim() !== ''
-    const target = dragged
-      ? elementAt(range.commonAncestorContainer)
-      : event.target instanceof Element && inside(event.target)
-        ? event.target
-        : null
+  // The browser's own selection jumps to distant places when a drag leaves the writing.
+  const startPointing = (event: ReactMouseEvent) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    const selection = window.getSelection()!
+    selection.removeAllRanges()
+    const from = placeAt(event)
+
+    const drag = (moved: MouseEvent) => {
+      const to = placeAt(moved)
+      if (from && to) {
+        selection.setBaseAndExtent(from.offsetNode, from.offset, to.offsetNode, to.offset)
+      }
+    }
+    const finish = (released: MouseEvent) => {
+      window.removeEventListener('mousemove', drag)
+      const range = selection.rangeCount ? selection.getRangeAt(0).cloneRange() : null
+      selection.removeAllRanges()
+      // The first click of a double click has already done the work.
+      if (container.current && released.detail <= 1) finishPointing(released.target, range)
+    }
+    window.addEventListener('mousemove', drag)
+    window.addEventListener('mouseup', finish, { once: true })
+  }
+
+  const finishPointing = (releasedOn: EventTarget | null, range: Range | null) => {
+    const dragged = range !== null && range.toString().trim() !== ''
+    const pointedAt = dragged ? range.commonAncestorContainer : releasedOn
+    const target = pointedAt instanceof Element ? pointedAt : (pointedAt as Node | null)?.parentElement
+    if (!container.current!.contains(target ?? null)) return
 
     const highlight = target?.closest<HTMLElement>('mark')
     if (highlight) return onOpenWord(Number(highlight.dataset['wordId']))
     if (dragged) {
       return onMark(
-        inside(range.startContainer) ? offsetOf(range.startContainer, range.startOffset) : 0,
-        inside(range.endContainer) ? offsetOf(range.endContainer, range.endOffset) : body.length
+        offsetOf(range.startContainer, range.startOffset),
+        offsetOf(range.endContainer, range.endOffset)
       )
     }
     const word = target?.closest<HTMLElement>('.word')
@@ -92,12 +118,7 @@ export function TextBody({ body, highlights, openWordId, onMark, onOpenWord }: P
     <div
       className="body"
       ref={container}
-      onMouseDown={(event) => {
-        if (event.button !== 0) return
-        window.getSelection()?.removeAllRanges()
-        // A drag may end outside the writing.
-        window.addEventListener('mouseup', finishPointing, { once: true })
-      }}
+      onMouseDown={startPointing}
     >
       {pieces}
     </div>

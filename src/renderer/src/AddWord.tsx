@@ -23,7 +23,7 @@ export function AddWord() {
     >
       <input
         aria-label="New Word"
-        placeholder="Type an English word or phrase"
+        placeholder="Type an English word or expression"
         autoFocus
         value={typed}
         onChange={(event) => setTyped(event.target.value)}

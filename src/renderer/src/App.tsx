@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { errorMessage } from '../../error-message'
 import { CoreAccessContext, useCoreAccess, useCoreQuery } from './core-access'
 import { NewText } from './NewText'
 import { Reminder } from './Reminder'
@@ -11,11 +12,7 @@ export function App() {
   const [failure, setFailure] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ message: string } | null>(null)
 
-  const reportFailure = useCallback((error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error)
-    // Electron puts the name of the internal channel in front.
-    setFailure(message.replace(/^Error invoking remote method '.*?': (Error: )?/, ''))
-  }, [])
+  const reportFailure = useCallback((error: unknown) => setFailure(errorMessage(error)), [])
   const attempt = useCallback(
     async (action: () => Promise<void>) => {
       try {

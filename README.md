@@ -19,7 +19,7 @@ Only one Recallo runs at a time, so quit an installed copy from its tray icon be
 
 Recallo stays in the tray when you close its window; quit it from the tray icon. Once installed, it also starts with Windows. You can turn that off in the Startup apps settings of Windows.
 
-- **Ctrl+Alt+S** saves the writing selected in any program as a Text. Programs running as administrator don't allow this.
+- **Ctrl+Alt+S** saves the writing selected in any program as a Text. Programs running as administrator don't allow this, and some editors copy the whole line when nothing is selected.
 - **Ctrl+Alt+A** opens a small popup for adding a Word. It may not appear over games in exclusive fullscreen; borderless mode works.
 
 You can change both hotkeys in Settings. Recallo tells you what it saved through Windows notifications, which Do Not Disturb hides.
@@ -35,7 +35,7 @@ npm run typecheck
 
 - `src/core`: all behaviour and storage, with no knowledge of Electron. Tests go through its interface.
 - `src/main`: the Electron Shell. It has the tray, windows, hotkeys and notifications, and passes calls to the Core.
-- `src/preload` and `src/bridge.ts`: the only route from the interface to the Core.
+- `src/preload` and `src/bridge.ts`: the only route from the interface to the Core. The interface shares a few pure functions with it, but no storage.
 - `src/renderer`: the interface.
 
 Your data is kept in `%APPDATA%\Recallo\recallo.db`, outside this folder.

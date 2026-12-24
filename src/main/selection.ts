@@ -1,13 +1,12 @@
+import { wait } from './wait'
 import {
   clipboardVersion,
   readClipboard,
-  readClipboardText,
+  readCopiedSelection,
   sendCopy,
   waitForKeysReleased,
   writeClipboard
 } from './win32'
-
-const wait = (milliseconds: number) => new Promise((done) => setTimeout(done, milliseconds))
 
 /** Waits for a copy to arrive and finish, or gives up. */
 async function clipboardChanged(since: number): Promise<boolean> {
@@ -34,7 +33,7 @@ export async function copySelectedText(): Promise<string> {
   sendCopy()
   if (!(await clipboardChanged(version))) return ''
   try {
-    return await readClipboardText()
+    return await readCopiedSelection()
   } finally {
     await writeClipboard(previous)
   }

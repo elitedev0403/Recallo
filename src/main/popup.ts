@@ -36,8 +36,8 @@ export function preparePopup(): void {
 /** Shows the popup on the screen being used. */
 export function showPopup(): void {
   if (!popup) return
+  if (!popup.isFocused()) previousWindow = activeWindow()
   if (!popup.isVisible()) {
-    previousWindow = activeWindow()
     const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
     popup.setBounds({
       x: Math.round(workArea.x + (workArea.width - WIDTH) / 2),

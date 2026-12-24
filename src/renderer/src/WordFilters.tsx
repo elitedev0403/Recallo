@@ -1,4 +1,5 @@
 import type { DateFilter, TextSummary, WordFilter } from '../../core/core'
+import { localDay } from '../../core/local-day'
 
 interface Props {
   filter: WordFilter
@@ -6,8 +7,7 @@ interface Props {
   onChange: (filter: WordFilter) => void
 }
 
-/** What the date boxes start from: the current local day, in the form they use. */
-const today = () => new Date().toLocaleDateString('sv')
+const today = () => localDay(new Date())
 
 export function WordFilters({ filter: { dates, textId }, texts, onChange }: Props) {
   const changeDates = (changed: DateFilter | undefined) => onChange({ dates: changed, textId })

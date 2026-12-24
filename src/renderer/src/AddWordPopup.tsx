@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { errorMessage } from '../../error-message'
 
 const instructions = 'Enter to save, Esc to close'
 
@@ -19,7 +20,7 @@ export function AddWordPopup() {
       if (result?.outcome === 'added') close()
       else if (result) setMessage(`“${result.word.written}” is already saved.`)
     } catch (error) {
-      setMessage(`Not saved: ${error instanceof Error ? error.message : String(error)}`)
+      setMessage(`Not saved: ${errorMessage(error)}`)
     }
   }
 
