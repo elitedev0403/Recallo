@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { openCore, type Core, type MarkResult, type Text, type Word } from './core'
+import { openCore, type Core, type Details, type MarkResult, type Text, type Word } from './core'
 
 let folder: string
 let now: Date
@@ -277,4 +277,115 @@ test('Words are still there after a restart', () => {
   core = open()
 
   expect(listed()).toEqual(['meadow'])
+})
+
+const meadowDetails: Details = {
+  meanings: [{ korean: '초원', examples: ['Cows grazed in the meadow.', 'A meadow of flowers.'] }],
+  chunks: ['a green meadow', 'meadow grass']
+}
+
+test('a new Word has no Details and is waiting for them', () => {
+  const { id } = addWord('meadow')
+
+  expect(core.getWord(id)).toMatchObject({
+    status: 'waiting',
+    edited: false,
+    details: { meanings: [], chunks: [] }
+  })
+  expect(core.listWords()).toMatchObject([{ status: 'waiting' }])
+})
+
+test('saved Details are kept in order, make the Word ready and record the edit', () => {
+  const { id } = addWord('meadow')
+
+  core.saveDetails(id, meadowDetails)
+
+  expect(core.getWord(id)).toMatchObject({
+    status: 'ready',
+    edited: true,
+    details: meadowDetails
+  })
+})
+
+test('Details can be changed and removed', () => {
+  const { id } = addWord('meadow')
+  core.saveDetails(id, meadowDetails)
+
+  const changed = { meanings: [{ korean: '목초지', examples: [] }], chunks: ['a green meadow'] }
+  core.saveDetails(id, changed)
+  expect(core.getWord(id)).toMatchObject({ details: changed })
+
+  core.saveDetails(id, { meanings: [], chunks: [] })
+  expect(core.getWord(id)).toMatchObject({
+    status: 'waiting',
+    edited: true,
+    details: { meanings: [], chunks: [] }
+  })
+})
+
+test('blank lines in Details are left out and spaces are trimmed', () => {
+  const { id } = addWord('meadow')
+
+  core.saveDetails(id, {
+    meanings: [
+      { korean: ' 초원 ', examples: [' A meadow. ', '  '] },
+      { korean: '', examples: [' '] }
+    ],
+    chunks: ['', ' meadow grass ']
+  })
+
+  expect(core.getWord(id)!.details).toEqual({
+    meanings: [{ korean: '초원', examples: ['A meadow.'] }],
+    chunks: ['meadow grass']
+  })
+})
+
+test('an Example without a Meaning is refused, leaving the Details as they were', () => {
+  const { id } = addWord('meadow')
+  core.saveDetails(id, meadowDetails)
+
+  expect(() =>
+    core.saveDetails(id, { meanings: [{ korean: ' ', examples: ['A meadow.'] }], chunks: [] })
+  ).toThrow('Meaning')
+  expect(core.getWord(id)!.details).toEqual(meadowDetails)
+})
+
+test('a Standalone Word can have several Meanings, a Text Word only one', () => {
+  const twoMeanings = {
+    meanings: [
+      { korean: '은행', examples: ['I went to the bank.'] },
+      { korean: '강둑', examples: ['The bank of the river.'] }
+    ],
+    chunks: []
+  }
+  const standalone = addWord('bank')
+  const textWord = markedWord(mark(core.addText('The bank was closed.')!, 'bank'))
+
+  core.saveDetails(standalone.id, twoMeanings)
+
+  expect(core.getWord(standalone.id)!.details).toEqual(twoMeanings)
+  expect(() => core.saveDetails(textWord.id, twoMeanings)).toThrow('one Meaning')
+})
+
+test('opening a Word gives its Details and records when it was Opened', () => {
+  const { id } = addWord('meadow')
+  core.saveDetails(id, meadowDetails)
+  expect(core.getWord(id)!.lastOpenedAt).toBeNull()
+
+  now = new Date(2026, 11, 26, 20, 30)
+
+  expect(core.openWord(id)).toMatchObject({ details: meadowDetails, lastOpenedAt: now.getTime() })
+  expect(core.getWord(id)).toMatchObject({ lastOpenedAt: now.getTime() })
+})
+
+test('Details are still there after a restart, and go when their Word is deleted', () => {
+  const { id } = addWord('meadow')
+  core.saveDetails(id, meadowDetails)
+  core.close()
+
+  core = open()
+
+  expect(core.getWord(id)!.details).toEqual(meadowDetails)
+  core.deleteWord(id)
+  expect(core.openWord(id)).toBeNull()
 })

@@ -1,4 +1,5 @@
 import { useCoreAccess, useCoreQuery } from './core-access'
+import { WordDetails } from './WordDetails'
 
 interface Props {
   id: number
@@ -25,7 +26,7 @@ export function WordSidebar({ id, onClose }: Props) {
           ✕
         </button>
       </header>
-      <blockquote>{word.sentence}</blockquote>
+      <WordDetails word={word} />
       <button onClick={() => void unmark()}>Unmark</button>
     </aside>
   )

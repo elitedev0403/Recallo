@@ -9,10 +9,11 @@ export function App() {
   const [failure, setFailure] = useState<string | null>(null)
   const [notice, setNotice] = useState<{ message: string } | null>(null)
 
-  const reportFailure = useCallback(
-    (error: unknown) => setFailure(error instanceof Error ? error.message : String(error)),
-    []
-  )
+  const reportFailure = useCallback((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error)
+    // Electron puts the name of the internal channel in front.
+    setFailure(message.replace(/^Error invoking remote method '.*?': (Error: )?/, ''))
+  }, [])
   const attempt = useCallback(
     async (action: () => Promise<void>) => {
       try {

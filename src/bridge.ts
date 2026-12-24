@@ -11,6 +11,8 @@ export const bridgeMethods = [
   'addStandaloneWord',
   'listWords',
   'getWord',
+  'openWord',
+  'saveDetails',
   'deleteWord'
 ] as const
 

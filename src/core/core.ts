@@ -14,6 +14,18 @@ export interface Text extends TextSummary {
   body: string
 }
 
+export interface Meaning {
+  korean: string
+  examples: string[]
+}
+
+export interface Details {
+  meanings: Meaning[]
+  chunks: string[]
+}
+
+export type DetailsStatus = 'waiting' | 'ready' | 'failed'
+
 export interface Word {
   id: number
   written: string
@@ -23,6 +35,15 @@ export interface Word {
   sentence: string | null
   /** The Text a Text Word was marked in; null once that Text is deleted. */
   text: { id: number; title: string } | null
+  status: DetailsStatus
+  /** Whether the user has edited the Details. */
+  edited: boolean
+  /** Milliseconds since 1970, or null if never Opened. */
+  lastOpenedAt: number | null
+}
+
+export interface WordWithDetails extends Word {
+  details: Details
 }
 
 /** The marked position of a Text Word in the body of its Text. */
@@ -55,7 +76,11 @@ export interface Core {
   addStandaloneWord(typed: string): AddWordResult | null
   /** Newest first. */
   listWords(): Word[]
-  getWord(id: number): Word | null
+  getWord(id: number): WordWithDetails | null
+  /** Gets a Word because the user wants to see its Details, recording it as Opened. */
+  openWord(id: number): WordWithDetails | null
+  /** Replaces the Details with the user's version. Blank entries are left out. */
+  saveDetails(id: number, details: Details): void
   /** Deleting a Text Word also removes its Highlight. */
   deleteWord(id: number): void
   close(): void
@@ -66,15 +91,29 @@ export interface CoreOptions {
   clock: () => Date
 }
 
-interface WordRow extends Omit<Word, 'text'> {
+interface WordRow extends Omit<Word, 'text' | 'edited'> {
+  edited: number
   textId: number | null
   title: string | null
 }
 
-const toWord = ({ textId, title, ...word }: WordRow): Word => ({
+const toWord = ({ textId, title, edited, ...word }: WordRow): Word => ({
   ...word,
+  edited: edited === 1,
   text: textId === null ? null : { id: textId, title: title! }
 })
+
+const withoutBlanks = (lines: string[]) => lines.map((line) => line.trim()).filter(Boolean)
+
+function tidyDetails({ meanings, chunks }: Details): Details {
+  const tidied = meanings
+    .map(({ korean, examples }) => ({ korean: korean.trim(), examples: withoutBlanks(examples) }))
+    .filter(({ korean, examples }) => korean || examples.length)
+  if (tidied.some(({ korean }) => !korean)) {
+    throw new Error('An Example needs a Korean Meaning to belong to.')
+  }
+  return { meanings: tidied, chunks: withoutBlanks(chunks) }
+}
 
 export function openCore({ databasePath, clock }: CoreOptions): Core {
   const db = new DatabaseSync(databasePath)
@@ -102,7 +141,8 @@ export function openCore({ databasePath, clock }: CoreOptions): Core {
      VALUES (?, ?, ?, ?, ?, ?, ?)`
   )
   const selectWords = `
-    SELECT words.id, written, words.added_on AS addedOn, sentence, text_id AS textId, title
+    SELECT words.id, written, words.added_on AS addedOn, sentence, text_id AS textId, title,
+      status, edited, last_opened_at AS lastOpenedAt
     FROM words LEFT JOIN texts ON texts.id = text_id`
   const selectWord = db.prepare(`${selectWords} WHERE words.id = ?`)
   const selectAllWords = db.prepare(`${selectWords} ORDER BY words.id DESC`)
@@ -112,9 +152,51 @@ export function openCore({ databasePath, clock }: CoreOptions): Core {
   )
   const deleteWord = db.prepare('DELETE FROM words WHERE id = ?')
 
-  const getWord = (id: number): Word | null => {
+  const updateLastOpened = db.prepare('UPDATE words SET last_opened_at = ? WHERE id = ?')
+  const updateEditedStatus = db.prepare('UPDATE words SET status = ?, edited = 1 WHERE id = ?')
+  const selectMeanings = db.prepare('SELECT id, korean FROM meanings WHERE word_id = ? ORDER BY id')
+  const selectExamples = db.prepare('SELECT sentence FROM examples WHERE meaning_id = ? ORDER BY id')
+  const selectChunks = db.prepare('SELECT chunk FROM chunks WHERE word_id = ? ORDER BY id')
+  const insertMeaning = db.prepare('INSERT INTO meanings (word_id, korean) VALUES (?, ?)')
+  const insertExample = db.prepare('INSERT INTO examples (meaning_id, sentence) VALUES (?, ?)')
+  const insertChunk = db.prepare('INSERT INTO chunks (word_id, chunk) VALUES (?, ?)')
+  const deleteMeanings = db.prepare('DELETE FROM meanings WHERE word_id = ?')
+  const deleteChunks = db.prepare('DELETE FROM chunks WHERE word_id = ?')
+
+  const inTransaction = (work: () => void) => {
+    db.exec('BEGIN')
+    try {
+      work()
+      db.exec('COMMIT')
+    } catch (error) {
+      db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  const getDetails = (wordId: number): Details => ({
+    meanings: (selectMeanings.all(wordId) as { id: number; korean: string }[]).map(
+      ({ id, korean }) => ({
+        korean,
+        examples: (selectExamples.all(id) as { sentence: string }[]).map((row) => row.sentence)
+      })
+    ),
+    chunks: (selectChunks.all(wordId) as { chunk: string }[]).map((row) => row.chunk)
+  })
+
+  const replaceDetails = (wordId: number, { meanings, chunks }: Details) => {
+    deleteMeanings.run(wordId)
+    deleteChunks.run(wordId)
+    for (const { korean, examples } of meanings) {
+      const { lastInsertRowid } = insertMeaning.run(wordId, korean)
+      for (const example of examples) insertExample.run(lastInsertRowid, example)
+    }
+    for (const chunk of chunks) insertChunk.run(wordId, chunk)
+  }
+
+  const getWord = (id: number): WordWithDetails | null => {
     const row = selectWord.get(id) as unknown as WordRow | undefined
-    return row ? toWord(row) : null
+    return row ? { ...toWord(row), details: getDetails(id) } : null
   }
 
   const listWords = () => (selectAllWords.all() as unknown as WordRow[]).map(toWord)
@@ -174,6 +256,23 @@ export function openCore({ databasePath, clock }: CoreOptions): Core {
     },
     listWords,
     getWord,
+    openWord(id) {
+      updateLastOpened.run(clock().getTime(), id)
+      return getWord(id)
+    },
+    saveDetails(id, details) {
+      const word = getWord(id)
+      if (!word) return
+      const tidied = tidyDetails(details)
+      if (word.sentence !== null && tidied.meanings.length > 1) {
+        throw new Error('A Text Word has only one Meaning, the one used in its Text.')
+      }
+      const hasDetails = tidied.meanings.length > 0 || tidied.chunks.length > 0
+      inTransaction(() => {
+        replaceDetails(id, tidied)
+        updateEditedStatus.run(hasDetails ? 'ready' : 'waiting', id)
+      })
+    },
     deleteWord(id) {
       deleteWord.run(id)
     },

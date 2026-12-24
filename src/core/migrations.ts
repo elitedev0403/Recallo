@@ -19,7 +19,28 @@ const migrations = [
      end_at INTEGER,
      sentence TEXT
    ) STRICT;
-   CREATE INDEX words_by_text ON words (text_id)`
+   CREATE INDEX words_by_text ON words (text_id)`,
+  `ALTER TABLE words ADD COLUMN last_opened_at INTEGER;
+   ALTER TABLE words ADD COLUMN status TEXT NOT NULL DEFAULT 'waiting';
+   ALTER TABLE words ADD COLUMN edited INTEGER NOT NULL DEFAULT 0;
+   CREATE TABLE meanings (
+     id INTEGER PRIMARY KEY,
+     word_id INTEGER NOT NULL REFERENCES words (id) ON DELETE CASCADE,
+     korean TEXT NOT NULL
+   ) STRICT;
+   CREATE INDEX meanings_by_word ON meanings (word_id);
+   CREATE TABLE examples (
+     id INTEGER PRIMARY KEY,
+     meaning_id INTEGER NOT NULL REFERENCES meanings (id) ON DELETE CASCADE,
+     sentence TEXT NOT NULL
+   ) STRICT;
+   CREATE INDEX examples_by_meaning ON examples (meaning_id);
+   CREATE TABLE chunks (
+     id INTEGER PRIMARY KEY,
+     word_id INTEGER NOT NULL REFERENCES words (id) ON DELETE CASCADE,
+     chunk TEXT NOT NULL
+   ) STRICT;
+   CREATE INDEX chunks_by_word ON chunks (word_id)`
 ]
 
 export function migrate(db: DatabaseSync): void {

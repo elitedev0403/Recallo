@@ -1,5 +1,6 @@
 import { AddWord } from './AddWord'
 import { useCoreAccess, useCoreQuery } from './core-access'
+import { HiddenWord } from './HiddenWord'
 
 export function WordList() {
   const { attempt } = useCoreAccess()
@@ -15,13 +16,7 @@ export function WordList() {
       <ul className="word-list" aria-label="Words">
         {words?.map((word) => (
           <li key={word.id}>
-            <div className="word-row">
-              <span className="written">{word.written}</span>
-              <time dateTime={word.addedOn}>{word.addedOn}</time>
-              <button aria-label={`Delete ${word.written}`} onClick={() => void remove(word.id)}>
-                Delete
-              </button>
-            </div>
+            <HiddenWord word={word} onDelete={() => void remove(word.id)} />
           </li>
         ))}
       </ul>

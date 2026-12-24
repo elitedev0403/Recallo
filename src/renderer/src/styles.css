@@ -66,7 +66,20 @@ input, select { font: inherit; color: inherit; padding: 6px 10px; border: 1px so
 .word-list { list-style: none; border-top: 1px solid var(--line); }
 .word-list > li { padding: 10px 0; border-bottom: 1px solid var(--line); }
 .word-row { display: flex; align-items: center; gap: 16px; }
-.written { flex: 1; min-width: 0; font-size: 17px; overflow-wrap: anywhere; }
+.written { flex: 1; min-width: 0; padding: 4px 8px; border-color: transparent; font-size: 17px; text-align: left; overflow-wrap: anywhere; }
+.written::before { content: '▸'; display: inline-block; width: 1.2em; color: var(--muted); }
+.written[aria-expanded='true']::before { content: '▾'; }
+
+.details { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; width: 100%; }
+.word-list .details { padding: 8px 8px 12px 30px; }
+.korean { font-size: 18px; font-weight: 600; }
+h3 { font-size: 13px; font-weight: 600; color: var(--muted); }
+.examples, .chunks { padding-left: 18px; }
+.details-editor { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; width: 100%; max-width: 60ch; }
+.details-editor fieldset { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 100%; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
+.details-editor label { display: flex; flex-direction: column; gap: 4px; width: 100%; font-size: 13px; color: var(--muted); }
+.details-editor textarea { font: inherit; font-size: 15px; padding: 6px 10px; resize: vertical; color: var(--ink); border: 1px solid var(--line); border-radius: 6px; background: var(--page); }
+.details-editor input { font-size: 15px; color: var(--ink); }
 
 .notice { position: fixed; bottom: 20px; left: 50%; translate: -50%; padding: 8px 16px; border-radius: 6px; color: var(--page); background: var(--ink); }
 .notice:empty { display: none; }

@@ -23,6 +23,12 @@ export function TextReader({ id }: { id: number }) {
       if (outcome === 'overlap') notify('Part of that is already marked.')
     })
 
+  const openWord = (wordId: number) =>
+    attempt(async () => {
+      await window.recallo.openWord(wordId)
+      setOpenWordId(wordId)
+    })
+
   return (
     <div className="reader">
       <article>
@@ -33,7 +39,7 @@ export function TextReader({ id }: { id: number }) {
           highlights={highlights}
           openWordId={openWordId}
           onMark={(start, end) => void mark(start, end)}
-          onOpenWord={setOpenWordId}
+          onOpenWord={(wordId) => void openWord(wordId)}
         />
       </article>
       {openWordId !== null && (
