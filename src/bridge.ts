@@ -15,7 +15,12 @@ export const bridgeMethods = [
   'getWord',
   'openWord',
   'saveDetails',
-  'deleteWord'
+  'retryDetails',
+  'deleteWord',
+  'getDetailsProblem',
+  'tryFillingAgain',
+  'getModel',
+  'saveModel'
 ] as const
 
 export type BridgeMethod = (typeof bridgeMethods)[number]

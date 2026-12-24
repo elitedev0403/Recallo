@@ -12,7 +12,12 @@ const open = () =>
   openCore({
     databasePath: join(folder, 'recallo.db'),
     backupFolder: join(folder, 'backups'),
-    clock: () => now
+    clock: () => now,
+    generator: {
+      generate: () => Promise.reject(new Error('No Details are wanted here.')),
+      release: () => Promise.resolve()
+    },
+    onDetailsChanged: () => {}
   })
 
 beforeEach(() => {

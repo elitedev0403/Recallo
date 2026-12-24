@@ -3,6 +3,7 @@ import type { HotkeyAction, HotkeyChange } from '../../bridge'
 import { hotkeyLabel } from '../../hotkey-label'
 import { acceleratorFor, isModifier } from './accelerator'
 import { useCoreAccess, useCoreQuery } from './core-access'
+import { ModelSetting } from './ModelSetting'
 
 const actionNames: Record<HotkeyAction, string> = {
   saveText: 'Save the selected writing as a Text',
@@ -78,6 +79,7 @@ export function Settings() {
       >
         Reset both hotkeys
       </button>
+      <ModelSetting />
       <h2>Backups</h2>
       <p>Recallo backs up your Texts and Words once a day and keeps the latest 14 backups.</p>
       <button onClick={() => void attempt(() => window.recallo.openBackupFolder())}>

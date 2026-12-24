@@ -5,10 +5,13 @@ import { bridgeMethods, channelFor, shellMethods, type Shell } from '../bridge'
 import { openCore, type Core } from '../core/core'
 import { hotkeyLabel } from '../hotkey-label'
 import { openBackupFolder, startBackups } from './backups'
+import { fillDetailsWhileOpen } from './details'
 import { startHotkeys } from './hotkeys'
 import { announceChange, showMainWindow } from './main-window'
 import { notify } from './notify'
+import { ollama } from './ollama'
 import { closePopup, preparePopup, showPopup } from './popup'
+import { quitCleanly } from './quit'
 import { saveSelectedText } from './save-text'
 import { startedWithWindows, startWithWindows } from './startup'
 import { showTray } from './tray'
@@ -37,14 +40,17 @@ function start(): void {
     core = openCore({
       databasePath: join(dataFolder, 'recallo.db'),
       backupFolder,
-      clock: () => new Date()
+      clock: () => new Date(),
+      generator: ollama,
+      onDetailsChanged: () => announceChange()
     })
   } catch (error) {
     dialog.showErrorBox('Recallo could not open your saved data', String(error))
     app.exit(1)
     return
   }
-  app.on('will-quit', () => core.close())
+  fillDetailsWhileOpen(core)
+  quitCleanly(core)
 
   const hotkeys = startHotkeys(core, {
     saveText: () => void saveSelectedText(core),

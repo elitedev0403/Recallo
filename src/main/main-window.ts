@@ -29,9 +29,22 @@ export function createWindow(
 }
 
 let mainWindow: BrowserWindow | null = null
+let keepClosed = false
+let follower = { opened: () => {}, closed: () => {} }
+
+/** Calls back each time the main window opens and closes from now on, in place of any earlier callbacks. */
+export function followMainWindow(callbacks: typeof follower): void {
+  follower = callbacks
+}
+
+/** For when Recallo is quitting. */
+export function keepMainWindowClosed(): void {
+  keepClosed = true
+}
 
 /** Closing the window discards it, so that nothing but the hotkeys runs in the tray. */
 export function showMainWindow(): void {
+  if (keepClosed) return
   if (mainWindow) {
     if (mainWindow.isMinimized()) mainWindow.restore()
     mainWindow.show()
@@ -45,7 +58,11 @@ export function showMainWindow(): void {
     minHeight: 420,
     autoHideMenuBar: true
   })
-  mainWindow.on('closed', () => (mainWindow = null))
+  mainWindow.on('closed', () => {
+    mainWindow = null
+    follower.closed()
+  })
+  follower.opened()
 }
 
 /** Tells the main window, if it is open, that data was saved from elsewhere. */

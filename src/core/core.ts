@@ -1,5 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { backUp, hasBackup } from './backups'
+import type { DetailsGenerator } from './details-generator'
+import { createDetailsQueue, type DetailsProblem, type WaitingWord } from './details-queue'
 import { localDay, localWeek } from './local-day'
 import { migrate } from './migrations'
 import { onOneLine, sentenceAround, snapToWords, type Range } from './writing'
@@ -81,6 +83,9 @@ export interface Hotkeys {
 
 export const defaultHotkeys: Hotkeys = { saveText: 'Control+Alt+S', addWord: 'Control+Alt+A' }
 
+/** The lightest model whose Korean Meanings were reliable; see issue #8 for the comparison. */
+export const defaultModel = 'gemma4:e4b-it-qat'
+
 export interface Core {
   /** Returns null, saving nothing, when there is no writing in the input. */
   addText(pasted: string): Text | null
@@ -106,8 +111,22 @@ export interface Core {
   openWord(id: number): WordWithDetails | null
   /** Replaces the Details with the user's version. Blank entries are left out. */
   saveDetails(id: number, details: Details): void
+  /** Puts a failed Word back among those waiting for Details. */
+  retryDetails(id: number): void
   /** Deleting a Text Word also removes its Highlight. */
   deleteWord(id: number): void
+  /** Fills in waiting Words, one at a time, from now on. For when the main window opens. */
+  startFillingDetails(): void
+  /** Cancels any request, leaving its Word waiting. Resolves once the model is out of memory. */
+  stopFillingDetails(): Promise<void>
+  /** Why waiting Words aren't being filled in, or null if nothing is wrong. */
+  getDetailsProblem(): DetailsProblem | null
+  /** Carries on filling in Details after a problem, if the main window is open. */
+  tryFillingAgain(): void
+  /** The name of the AI model that fills in Details. */
+  getModel(): string
+  /** A blank name goes back to the default model. */
+  saveModel(name: string): void
   getHotkeys(): Hotkeys
   saveHotkeys(hotkeys: Hotkeys): void
   /** Writes today's backup unless there is one. Returns whether it did; throws if it fails. */
@@ -119,6 +138,9 @@ export interface CoreOptions {
   databasePath: string
   backupFolder: string
   clock: () => Date
+  generator: DetailsGenerator
+  /** Called when Details, or whether they can be filled in, changed without a command. */
+  onDetailsChanged: () => void
 }
 
 interface WordRow extends Omit<Word, 'text' | 'edited'> {
@@ -145,7 +167,8 @@ function tidyDetails({ meanings, chunks }: Details): Details {
   return { meanings: tidied, chunks: withoutBlanks(chunks) }
 }
 
-export function openCore({ databasePath, backupFolder, clock }: CoreOptions): Core {
+export function openCore(options: CoreOptions): Core {
+  const { databasePath, backupFolder, clock, generator, onDetailsChanged } = options
   const db = new DatabaseSync(databasePath)
   migrate(db)
 
@@ -192,6 +215,16 @@ export function openCore({ databasePath, backupFolder, clock }: CoreOptions): Co
 
   const updateLastOpened = db.prepare('UPDATE words SET last_opened_at = ? WHERE id = ?')
   const updateEditedStatus = db.prepare('UPDATE words SET status = ?, edited = 1 WHERE id = ?')
+  const selectNextWaiting = db.prepare(
+    "SELECT id, written, sentence FROM words WHERE status = 'waiting' ORDER BY id LIMIT 1"
+  )
+  const updateFailedStatus = db.prepare("UPDATE words SET status = 'failed' WHERE id = ?")
+  const updateRetriedStatus = db.prepare(
+    "UPDATE words SET status = 'waiting' WHERE id = ? AND status = 'failed'"
+  )
+  const updateGeneratedStatus = db.prepare(
+    "UPDATE words SET status = 'ready', edited = 0 WHERE id = ?"
+  )
   const selectMeanings = db.prepare('SELECT id, korean FROM meanings WHERE word_id = ? ORDER BY id')
   const selectExamples = db.prepare('SELECT sentence FROM examples WHERE meaning_id = ? ORDER BY id')
   const selectChunks = db.prepare('SELECT chunk FROM chunks WHERE word_id = ? ORDER BY id')
@@ -265,6 +298,24 @@ export function openCore({ databasePath, backupFolder, clock }: CoreOptions): Co
   const listHighlights = (textId: number) =>
     (selectHighlights.all(textId) as unknown as Highlight[]).map((row) => ({ ...row }))
 
+  const getSetting = (name: string) =>
+    (selectSetting.get(name) as { value: string } | undefined)?.value
+
+  const getModel = () => getSetting('model') || defaultModel
+
+  const queue = createDetailsQueue({
+    generator,
+    model: getModel,
+    nextWaiting: () => (selectNextWaiting.get() as unknown as WaitingWord | undefined) ?? null,
+    saveGenerated: (id, details) =>
+      inTransaction(() => {
+        replaceDetails(id, details)
+        updateGeneratedStatus.run(id)
+      }),
+    markFailed: (id) => updateFailedStatus.run(id),
+    onChange: onDetailsChanged
+  })
+
   return {
     addText(pasted) {
       const body = pasted.replace(/\r\n?/g, '\n')
@@ -302,6 +353,7 @@ export function openCore({ databasePath, backupFolder, clock }: CoreOptions): Co
         range.end,
         sentenceAround(text.body, range)
       )
+      queue.wake()
       return { outcome: 'marked', word: getWord(Number(lastInsertRowid))! }
     },
     listHighlights,
@@ -316,6 +368,7 @@ export function openCore({ databasePath, backupFolder, clock }: CoreOptions): Co
       if (existing) return { outcome: 'already-saved', word: existing }
       const now = clock()
       const { lastInsertRowid } = insertStandaloneWord.run(written, localDay(now), now.getTime())
+      queue.wake()
       return { outcome: 'added', word: getWord(Number(lastInsertRowid))! }
     },
     listWords,
@@ -337,13 +390,29 @@ export function openCore({ databasePath, backupFolder, clock }: CoreOptions): Co
         replaceDetails(id, tidied)
         updateEditedStatus.run(hasDetails ? 'ready' : 'waiting', id)
       })
+      queue.discard(id)
+      queue.wake()
+    },
+    retryDetails(id) {
+      updateRetriedStatus.run(id)
+      queue.wake()
     },
     deleteWord(id) {
       deleteWord.run(id)
+      queue.discard(id)
+    },
+    startFillingDetails: queue.open,
+    stopFillingDetails: queue.close,
+    getDetailsProblem: queue.getProblem,
+    tryFillingAgain: queue.restart,
+    getModel,
+    saveModel(name) {
+      upsertSetting.run('model', name.trim())
+      queue.restart()
     },
     getHotkeys() {
-      const saved = selectSetting.get('hotkeys') as { value: string } | undefined
-      return saved ? (JSON.parse(saved.value) as Hotkeys) : defaultHotkeys
+      const saved = getSetting('hotkeys')
+      return saved ? (JSON.parse(saved) as Hotkeys) : defaultHotkeys
     },
     saveHotkeys(hotkeys) {
       upsertSetting.run('hotkeys', JSON.stringify(hotkeys))
@@ -354,6 +423,9 @@ export function openCore({ databasePath, backupFolder, clock }: CoreOptions): Co
       backUp(db, backupFolder, today)
       return true
     },
-    close: () => db.close()
+    close() {
+      void queue.close()
+      db.close()
+    }
   }
 }

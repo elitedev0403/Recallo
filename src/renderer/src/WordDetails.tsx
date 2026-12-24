@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import type { WordWithDetails } from '../../core/core'
+import { useCoreAccess } from './core-access'
 import { DetailsEditor } from './DetailsEditor'
 
 /** Everything known about one Word, with the Korean showing. */
 export function WordDetails({ word }: { word: WordWithDetails }) {
+  const { attempt } = useCoreAccess()
   const [editing, setEditing] = useState(false)
   const { meanings, chunks } = word.details
 
@@ -37,9 +39,16 @@ export function WordDetails({ word }: { word: WordWithDetails }) {
               </ul>
             </div>
           )}
-          <button onClick={() => setEditing(true)}>
-            {word.status === 'ready' ? 'Edit' : 'Write Details'}
-          </button>
+          <div className="actions">
+            {word.status === 'failed' && (
+              <button onClick={() => void attempt(() => window.recallo.retryDetails(word.id))}>
+                Retry
+              </button>
+            )}
+            <button onClick={() => setEditing(true)}>
+              {word.status === 'ready' ? 'Edit' : 'Write Details'}
+            </button>
+          </div>
         </>
       )}
     </div>

@@ -15,6 +15,15 @@ npm run package  # make the Windows installer in dist/
 
 Only one Recallo runs at a time, so quit an installed copy from its tray icon before using `npm start` or `npm run dev`.
 
+## Set up the AI
+
+Recallo fills in Meanings, Examples and Chunks with a model that runs on your PC through [Ollama](https://ollama.com). Everything else works without it.
+
+1. Install Ollama and make sure it is running.
+2. Run `ollama pull gemma4:e4b-it-qat` (6.1 GB). It uses about 3.7 GB of graphics memory while it works.
+
+The model runs only while the main window is open and Words are waiting for Details, and is then unloaded. You can choose another model in Settings.
+
 ## Use
 
 Recallo stays in the tray when you close its window; quit it from the tray icon. Once installed, it also starts with Windows. You can turn that off in the Startup apps settings of Windows.
@@ -34,7 +43,7 @@ npm run typecheck
 ## Structure
 
 - `src/core`: all behaviour and storage, with no knowledge of Electron. Tests go through its interface.
-- `src/main`: the Electron Shell. It has the tray, windows, hotkeys and notifications, and passes calls to the Core.
+- `src/main`: the Electron Shell. It has the tray, windows, hotkeys, notifications and the connection to Ollama, and passes calls to the Core.
 - `src/preload` and `src/bridge.ts`: the only route from the interface to the Core. The interface shares a few pure functions with it, but no storage.
 - `src/renderer`: the interface.
 

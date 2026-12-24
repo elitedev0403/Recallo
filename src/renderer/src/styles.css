@@ -95,6 +95,10 @@ button.danger { color: var(--danger); border-color: var(--danger); }
 .reminder button { max-width: 260px; overflow-wrap: anywhere; }
 .reminder button[aria-expanded='true'] { border-color: var(--accent); }
 
+.details-problem { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 28px; padding: 14px 16px; border: 1px solid var(--danger); border-radius: 8px; }
+.details-problem h2 { font-size: 15px; color: var(--danger); }
+code { font-family: Consolas, monospace; overflow-wrap: anywhere; }
+
 .settings-link { margin-top: auto; }
 .settings { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; max-width: 80ch; }
 .settings ul { width: 100%; list-style: none; }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { errorMessage } from '../../error-message'
 import { CoreAccessContext, useCoreAccess, useCoreQuery } from './core-access'
+import { DetailsProblem } from './DetailsProblem'
 import { NewText } from './NewText'
 import { Reminder } from './Reminder'
 import { Settings } from './Settings'
@@ -108,6 +109,7 @@ function MainWindow({ failure }: { failure: string | null }) {
             Something went wrong: {failure}
           </p>
         )}
+        <DetailsProblem />
         <Reminder />
         {view.name === 'text' && (
           <TextReader
