@@ -29,6 +29,8 @@ export function App() {
   )
   const notify = useCallback((message: string) => setNotice({ message }), [])
 
+  useEffect(() => window.recallo.onChanged(() => setRevision((current) => current + 1)), [])
+
   useEffect(() => {
     if (!notice) return
     const timer = setTimeout(() => setNotice(null), 4000)

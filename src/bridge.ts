@@ -22,6 +22,11 @@ export type BridgeMethod = (typeof bridgeMethods)[number]
 
 export type Bridge = {
   [M in BridgeMethod]: (...args: Parameters<Core[M]>) => Promise<ReturnType<Core[M]>>
+} & {
+  /** Calls back when data was saved from outside this window. Returns a way to stop. */
+  onChanged(callback: () => void): () => void
 }
+
+export const changedChannel = 'changed'
 
 export const channelFor = (method: BridgeMethod): string => `core:${method}`

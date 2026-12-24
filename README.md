@@ -10,7 +10,18 @@ Needs Node.js 22.16 or later.
 npm install
 npm start        # build and open the app
 npm run dev      # open the app and reload the interface as you edit
+npm run package  # make the Windows installer in dist/
 ```
+
+Only one Recallo runs at a time, so quit an installed copy from its tray icon before using `npm start` or `npm run dev`.
+
+## Use
+
+Recallo stays in the tray when you close its window; quit it from the tray icon. Once installed, it also starts with Windows. You can turn that off in the Startup apps settings of Windows.
+
+- **Ctrl+Alt+S** saves the writing selected in any program as a Text. Programs running as administrator don't allow this.
+
+Recallo tells you what it saved through Windows notifications, which Do Not Disturb hides.
 
 ## Check
 
@@ -22,7 +33,7 @@ npm run typecheck
 ## Structure
 
 - `src/core`: all behaviour and storage, with no knowledge of Electron. Tests go through its interface.
-- `src/main`: the Electron Shell. It opens windows and passes calls to the Core.
+- `src/main`: the Electron Shell. It has the tray, windows, hotkeys and notifications, and passes calls to the Core.
 - `src/preload` and `src/bridge.ts`: the only route from the interface to the Core.
 - `src/renderer`: the interface.
 

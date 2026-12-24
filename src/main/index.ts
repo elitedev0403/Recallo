@@ -1,8 +1,13 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, dialog, globalShortcut, ipcMain } from 'electron'
 import { bridgeMethods, channelFor } from '../bridge'
 import { openCore, type Core } from '../core/core'
+import { showMainWindow } from './main-window'
+import { notify } from './notify'
+import { saveSelectedText } from './save-text'
+import { startedWithWindows, startWithWindows } from './startup'
+import { showTray } from './tray'
 
 function connectBridge(core: Core): void {
   for (const method of bridgeMethods) {
@@ -11,29 +16,13 @@ function connectBridge(core: Core): void {
   }
 }
 
-function openMainWindow(): void {
-  const window = new BrowserWindow({
-    width: 1100,
-    height: 760,
-    minWidth: 820,
-    minHeight: 420,
-    autoHideMenuBar: true,
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true
-    }
-  })
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  window.webContents.on('will-navigate', (event) => event.preventDefault())
-
-  const devServer = process.env['ELECTRON_RENDERER_URL']
-  if (!app.isPackaged && devServer) void window.loadURL(devServer)
-  else void window.loadFile(join(__dirname, '../renderer/index.html'))
+function registerHotkeys(core: Core): void {
+  if (!globalShortcut.register('Control+Alt+S', () => void saveSelectedText(core))) {
+    notify('Ctrl+Alt+S is not available', 'Another program is using it, so it cannot save a Text.')
+  }
 }
 
-void app.whenReady().then(() => {
+function start(): void {
   let core: Core
   try {
     const dataFolder = app.getPath('userData')
@@ -46,7 +35,20 @@ void app.whenReady().then(() => {
   }
   app.on('will-quit', () => core.close())
   connectBridge(core)
-  openMainWindow()
-})
+  showTray()
+  registerHotkeys(core)
+  startWithWindows()
+  if (!startedWithWindows()) showMainWindow()
+}
 
-app.on('window-all-closed', () => app.quit())
+// Windows shows notifications only for an identity it knows: the installer's, or Electron's own.
+app.setAppUserModelId(app.isPackaged ? 'io.github.elitedev0403.recallo' : process.execPath)
+
+if (app.requestSingleInstanceLock()) {
+  app.on('second-instance', showMainWindow)
+  // Listening keeps Recallo in the tray when its window closes.
+  app.on('window-all-closed', () => {})
+  void app.whenReady().then(start)
+} else {
+  app.quit()
+}
