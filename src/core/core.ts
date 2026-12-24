@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
+import { backUp, hasBackup } from './backups'
 import { localDay, localWeek } from './local-day'
 import { migrate } from './migrations'
 import { onOneLine, sentenceAround, snapToWords, type Range } from './writing'
@@ -72,6 +73,14 @@ export interface WordFilter {
   textId?: number
 }
 
+/** Key combinations in Electron's notation, such as "Control+Alt+S". */
+export interface Hotkeys {
+  saveText: string
+  addWord: string
+}
+
+export const defaultHotkeys: Hotkeys = { saveText: 'Control+Alt+S', addWord: 'Control+Alt+A' }
+
 export interface Core {
   /** Returns null, saving nothing, when there is no writing in the input. */
   addText(pasted: string): Text | null
@@ -99,11 +108,16 @@ export interface Core {
   saveDetails(id: number, details: Details): void
   /** Deleting a Text Word also removes its Highlight. */
   deleteWord(id: number): void
+  getHotkeys(): Hotkeys
+  saveHotkeys(hotkeys: Hotkeys): void
+  /** Writes today's backup unless there is one. Returns whether it did; throws if it fails. */
+  backUpIfDue(): boolean
   close(): void
 }
 
 export interface CoreOptions {
   databasePath: string
+  backupFolder: string
   clock: () => Date
 }
 
@@ -131,7 +145,7 @@ function tidyDetails({ meanings, chunks }: Details): Details {
   return { meanings: tidied, chunks: withoutBlanks(chunks) }
 }
 
-export function openCore({ databasePath, clock }: CoreOptions): Core {
+export function openCore({ databasePath, backupFolder, clock }: CoreOptions): Core {
   const db = new DatabaseSync(databasePath)
   migrate(db)
 
@@ -186,6 +200,12 @@ export function openCore({ databasePath, clock }: CoreOptions): Core {
   const insertChunk = db.prepare('INSERT INTO chunks (word_id, chunk) VALUES (?, ?)')
   const deleteMeanings = db.prepare('DELETE FROM meanings WHERE word_id = ?')
   const deleteChunks = db.prepare('DELETE FROM chunks WHERE word_id = ?')
+
+  const selectSetting = db.prepare('SELECT value FROM settings WHERE name = ?')
+  const upsertSetting = db.prepare(
+    `INSERT INTO settings (name, value) VALUES (?, ?)
+     ON CONFLICT (name) DO UPDATE SET value = excluded.value`
+  )
 
   const inTransaction = (work: () => void) => {
     db.exec('BEGIN')
@@ -320,6 +340,19 @@ export function openCore({ databasePath, clock }: CoreOptions): Core {
     },
     deleteWord(id) {
       deleteWord.run(id)
+    },
+    getHotkeys() {
+      const saved = selectSetting.get('hotkeys') as { value: string } | undefined
+      return saved ? (JSON.parse(saved.value) as Hotkeys) : defaultHotkeys
+    },
+    saveHotkeys(hotkeys) {
+      upsertSetting.run('hotkeys', JSON.stringify(hotkeys))
+    },
+    backUpIfDue() {
+      const today = localDay(clock())
+      if (hasBackup(backupFolder, today)) return false
+      backUp(db, backupFolder, today)
+      return true
     },
     close: () => db.close()
   }

@@ -40,7 +40,8 @@ const migrations = [
      word_id INTEGER NOT NULL REFERENCES words (id) ON DELETE CASCADE,
      chunk TEXT NOT NULL
    ) STRICT;
-   CREATE INDEX chunks_by_word ON chunks (word_id)`
+   CREATE INDEX chunks_by_word ON chunks (word_id)`,
+  `CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT`
 ]
 
 export function migrate(db: DatabaseSync): void {

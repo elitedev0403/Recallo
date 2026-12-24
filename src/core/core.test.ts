@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
@@ -8,7 +8,12 @@ let folder: string
 let now: Date
 let core: Core
 
-const open = () => openCore({ databasePath: join(folder, 'recallo.db'), clock: () => now })
+const open = () =>
+  openCore({
+    databasePath: join(folder, 'recallo.db'),
+    backupFolder: join(folder, 'backups'),
+    clock: () => now
+  })
 
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'recallo-'))
@@ -499,4 +504,74 @@ test('a Word never Opened counts from when it was added', () => {
 
 test('with no Words the Reminder is empty', () => {
   expect(core.pickReminder()).toEqual([])
+})
+
+test('hotkeys start as Ctrl+Alt+S and Ctrl+Alt+A, and changes survive a restart', () => {
+  expect(core.getHotkeys()).toEqual({ saveText: 'Control+Alt+S', addWord: 'Control+Alt+A' })
+
+  core.saveHotkeys({ saveText: 'Control+Shift+F9', addWord: 'Control+Alt+A' })
+  core.close()
+  core = open()
+
+  expect(core.getHotkeys()).toEqual({ saveText: 'Control+Shift+F9', addWord: 'Control+Alt+A' })
+})
+
+const backups = () => readdirSync(join(folder, 'backups')).sort()
+
+test('the first run on each local day writes one backup', () => {
+  now = new Date(2026, 11, 31, 23, 58)
+  expect(core.backUpIfDue()).toBe(true)
+  now = new Date(2026, 11, 31, 23, 59)
+  expect(core.backUpIfDue()).toBe(false)
+  now = new Date(2027, 0, 1, 0, 0)
+  expect(core.backUpIfDue()).toBe(true)
+
+  expect(backups()).toEqual(['recallo-2026-12-31.db', 'recallo-2027-01-01.db'])
+})
+
+test('a restored backup has the same data', () => {
+  const text = core.addText('The bank was closed.')!
+  const { id } = markedWord(mark(text, 'bank'))
+  core.saveDetails(id, { meanings: [{ korean: '은행', examples: ['A bank.'] }], chunks: [] })
+  core.saveHotkeys({ saveText: 'Control+Shift+F9', addWord: 'Control+Alt+A' })
+  const saved = () => [core.getText(text.id), core.listHighlights(text.id), core.getWord(id), core.getHotkeys()]
+  const before = saved()
+  core.backUpIfDue()
+  core.deleteWord(id)
+  core.deleteText(text.id)
+  core.close()
+
+  copyFileSync(join(folder, 'backups', 'recallo-2026-12-24.db'), join(folder, 'recallo.db'))
+  core = open()
+
+  expect(saved()).toEqual(before)
+})
+
+test('only the latest 14 backups are kept, and other files are left alone', () => {
+  core.backUpIfDue()
+  writeFileSync(join(folder, 'backups', 'my notes.txt'), 'keep')
+  for (let day = 25; day <= 39; day++) {
+    now = new Date(2026, 11, day, 9, 0)
+    core.backUpIfDue()
+  }
+
+  expect(backups()).toHaveLength(15)
+  expect(backups()).toContain('my notes.txt')
+  expect(backups()).toContain('recallo-2026-12-26.db')
+  expect(backups()).toContain('recallo-2027-01-08.db')
+  expect(backups()).not.toContain('recallo-2026-12-25.db')
+})
+
+test('a failed backup is reported and leaves the older ones', () => {
+  for (let day = 1; day <= 14; day++) {
+    now = new Date(2026, 11, day, 9, 0)
+    core.backUpIfDue()
+  }
+  const older = backups()
+  now = new Date(2026, 11, 15, 9, 0)
+  core.close()
+
+  expect(() => core.backUpIfDue()).toThrow()
+  expect(backups()).toEqual(older)
+  core = open()
 })

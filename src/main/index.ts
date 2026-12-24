@@ -39,7 +39,11 @@ function start(): void {
   try {
     const dataFolder = app.getPath('userData')
     mkdirSync(dataFolder, { recursive: true })
-    core = openCore({ databasePath: join(dataFolder, 'recallo.db'), clock: () => new Date() })
+    core = openCore({
+      databasePath: join(dataFolder, 'recallo.db'),
+      backupFolder: join(dataFolder, 'backups'),
+      clock: () => new Date()
+    })
   } catch (error) {
     dialog.showErrorBox('Recallo could not open your saved data', String(error))
     app.exit(1)
