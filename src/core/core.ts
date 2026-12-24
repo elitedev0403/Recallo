@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import { localDay } from './local-day'
+import { localDay, localWeek } from './local-day'
 import { migrate } from './migrations'
 import { onOneLine, sentenceAround, snapToWords, type Range } from './writing'
 
@@ -60,6 +60,18 @@ export type AddWordResult =
   | { outcome: 'added'; word: Word }
   | { outcome: 'already-saved'; word: Word }
 
+export type DateFilter =
+  | { period: 'today' }
+  /** Monday to Sunday. */
+  | { period: 'week' }
+  /** Local calendar days as YYYY-MM-DD, both included. */
+  | { period: 'range'; from: string; to: string }
+
+export interface WordFilter {
+  dates?: DateFilter
+  textId?: number
+}
+
 export interface Core {
   /** Returns null, saving nothing, when there is no writing in the input. */
   addText(pasted: string): Text | null
@@ -68,6 +80,8 @@ export interface Core {
   getText(id: number): Text | null
   /** A blank title is ignored. Returns the Text as it now stands. */
   renameText(id: number, title: string): Text | null
+  /** Its Words are kept, with their original sentences. */
+  deleteText(id: number): void
   /** Marks the whole words touched by a range of the Text's body as one Text Word. */
   markWord(textId: number, start: number, end: number): MarkResult
   /** In reading order. */
@@ -75,7 +89,9 @@ export interface Core {
   /** Returns null, saving nothing, when the input is blank. */
   addStandaloneWord(typed: string): AddWordResult | null
   /** Newest first. */
-  listWords(): Word[]
+  listWords(filter?: WordFilter): Word[]
+  /** The 4 Words that have gone longest without being Opened, longest first. */
+  pickReminder(): Word[]
   getWord(id: number): WordWithDetails | null
   /** Gets a Word because the user wants to see its Details, recording it as Opened. */
   openWord(id: number): WordWithDetails | null
@@ -124,6 +140,7 @@ export function openCore({ databasePath, clock }: CoreOptions): Core {
     'SELECT id, title, added_on AS addedOn, body FROM texts WHERE id = ?'
   )
   const updateTitle = db.prepare('UPDATE texts SET title = ? WHERE id = ?')
+  const deleteText = db.prepare('DELETE FROM texts WHERE id = ?')
   const selectSummaries = db.prepare(
     'SELECT id, title, added_on AS addedOn FROM texts ORDER BY id DESC'
   )
@@ -145,7 +162,14 @@ export function openCore({ databasePath, clock }: CoreOptions): Core {
       status, edited, last_opened_at AS lastOpenedAt
     FROM words LEFT JOIN texts ON texts.id = text_id`
   const selectWord = db.prepare(`${selectWords} WHERE words.id = ?`)
-  const selectAllWords = db.prepare(`${selectWords} ORDER BY words.id DESC`)
+  const selectFilteredWords = db.prepare(
+    `${selectWords}
+     WHERE words.added_on BETWEEN ? AND ? AND text_id IS COALESCE(?, text_id)
+     ORDER BY words.id DESC`
+  )
+  const selectReminder = db.prepare(
+    `${selectWords} ORDER BY COALESCE(last_opened_at, added_at), words.id LIMIT 4`
+  )
   const selectHighlights = db.prepare(
     `SELECT id AS wordId, start_at AS start, end_at AS end
      FROM words WHERE text_id = ? ORDER BY start_at`
@@ -199,7 +223,24 @@ export function openCore({ databasePath, clock }: CoreOptions): Core {
     return row ? { ...toWord(row), details: getDetails(id) } : null
   }
 
-  const listWords = () => (selectAllWords.all() as unknown as WordRow[]).map(toWord)
+  const daysIn = (dates?: DateFilter): { from: string; to: string } => {
+    switch (dates?.period) {
+      case 'today':
+        return { from: localDay(clock()), to: localDay(clock()) }
+      case 'week':
+        return localWeek(clock())
+      case 'range':
+        return dates
+      case undefined:
+        return { from: '0000-01-01', to: '9999-12-31' }
+    }
+  }
+
+  const listWords = ({ dates, textId }: WordFilter = {}) => {
+    const { from, to } = daysIn(dates)
+    const rows = selectFilteredWords.all(from, to, textId ?? null)
+    return (rows as unknown as WordRow[]).map(toWord)
+  }
 
   const listHighlights = (textId: number) =>
     (selectHighlights.all(textId) as unknown as Highlight[]).map((row) => ({ ...row }))
@@ -219,6 +260,9 @@ export function openCore({ databasePath, clock }: CoreOptions): Core {
       const trimmed = title.trim()
       if (trimmed) updateTitle.run(trimmed, id)
       return getText(id)
+    },
+    deleteText(id) {
+      deleteText.run(id)
     },
     markWord(textId, start, end) {
       const text = getText(textId)
@@ -255,6 +299,7 @@ export function openCore({ databasePath, clock }: CoreOptions): Core {
       return { outcome: 'added', word: getWord(Number(lastInsertRowid))! }
     },
     listWords,
+    pickReminder: () => (selectReminder.all() as unknown as WordRow[]).map(toWord),
     getWord,
     openWord(id) {
       updateLastOpened.run(clock().getTime(), id)

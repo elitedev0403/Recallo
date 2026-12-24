@@ -1,12 +1,19 @@
 import { useState } from 'react'
 import { useCoreAccess, useCoreQuery } from './core-access'
+import { ConfirmDialog } from './ConfirmDialog'
 import { TextBody } from './TextBody'
 import { TextTitle } from './TextTitle'
 import { WordSidebar } from './WordSidebar'
 
-export function TextReader({ id }: { id: number }) {
+interface Props {
+  id: number
+  onDeleted: () => void
+}
+
+export function TextReader({ id, onDeleted }: Props) {
   const { attempt, notify } = useCoreAccess()
   const [openWordId, setOpenWordId] = useState<number | null>(null)
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
   const text = useCoreQuery(() => window.recallo.getText(id), [id])
   const highlights = useCoreQuery(() => window.recallo.listHighlights(id), [id])
 
@@ -15,6 +22,12 @@ export function TextReader({ id }: { id: number }) {
   const rename = (title: string) =>
     attempt(async () => {
       await window.recallo.renameText(id, title)
+    })
+
+  const remove = () =>
+    attempt(async () => {
+      await window.recallo.deleteText(id)
+      onDeleted()
     })
 
   const mark = (start: number, end: number) =>
@@ -32,7 +45,20 @@ export function TextReader({ id }: { id: number }) {
   return (
     <div className="reader">
       <article>
-        <TextTitle title={text.title} onRename={(title) => void rename(title)} />
+        <TextTitle
+          title={text.title}
+          onRename={(title) => void rename(title)}
+          onDelete={() => setConfirmingDelete(true)}
+        />
+        {confirmingDelete && (
+          <ConfirmDialog
+            question="Delete this Text?"
+            consequence="The Words you marked in it will be kept, with their original sentences."
+            action="Delete Text"
+            onConfirm={() => void remove()}
+            onCancel={() => setConfirmingDelete(false)}
+          />
+        )}
         <time dateTime={text.addedOn}>{text.addedOn}</time>
         <TextBody
           body={text.body}

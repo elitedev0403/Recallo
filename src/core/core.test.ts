@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
-import { openCore, type Core, type Details, type MarkResult, type Text, type Word } from './core'
+import { openCore, type Core, type Details, type MarkResult, type Text, type Word, type WordFilter } from './core'
 
 let folder: string
 let now: Date
@@ -388,4 +388,115 @@ test('Details are still there after a restart, and go when their Word is deleted
   expect(core.getWord(id)!.details).toEqual(meadowDetails)
   core.deleteWord(id)
   expect(core.openWord(id)).toBeNull()
+})
+
+const addWordAt = (written: string, ...at: [number, number, number, number, number]) => {
+  now = new Date(...at)
+  return addWord(written)
+}
+
+const listedFor = (filter: WordFilter) => core.listWords(filter).map(({ written }) => written)
+
+test('the today filter covers the local day from midnight to midnight', () => {
+  addWordAt('yesterday', 2026, 11, 23, 23, 59)
+  addWordAt('early', 2026, 11, 24, 0, 0)
+  addWordAt('late', 2026, 11, 24, 23, 59)
+
+  expect(listedFor({ dates: { period: 'today' } })).toEqual(['late', 'early'])
+
+  now = new Date(2026, 11, 25, 0, 0)
+  expect(listedFor({ dates: { period: 'today' } })).toEqual([])
+})
+
+test('the week filter starts on Monday and ends on Sunday, across a new year', () => {
+  addWordAt('last Sunday', 2026, 11, 27, 23, 59)
+  addWordAt('Monday', 2026, 11, 28, 0, 0)
+  addWordAt('Sunday', 2027, 0, 3, 23, 59)
+
+  expect(listedFor({ dates: { period: 'week' } })).toEqual(['Sunday', 'Monday'])
+
+  now = new Date(2026, 11, 28, 0, 0)
+  expect(listedFor({ dates: { period: 'week' } })).toEqual(['Sunday', 'Monday'])
+
+  now = new Date(2027, 0, 4, 0, 0)
+  expect(listedFor({ dates: { period: 'week' } })).toEqual([])
+})
+
+test('a custom range includes both end dates', () => {
+  addWordAt('before', 2026, 11, 9, 23, 59)
+  addWordAt('first day', 2026, 11, 10, 0, 0)
+  addWordAt('last day', 2026, 11, 12, 23, 59)
+  addWordAt('after', 2026, 11, 13, 0, 0)
+
+  expect(
+    listedFor({ dates: { period: 'range', from: '2026-12-10', to: '2026-12-12' } })
+  ).toEqual(['last day', 'first day'])
+})
+
+test('Words can be filtered by Text, alone or with a date', () => {
+  const first = core.addText('The bank was closed.')!
+  const second = core.addText('A quiet meadow.')!
+  mark(first, 'bank')
+  mark(second, 'meadow')
+  addWord('give up')
+  now = new Date(2026, 11, 25, 9, 0)
+  mark(first, 'closed')
+
+  expect(listedFor({ textId: first.id })).toEqual(['closed', 'bank'])
+  expect(listedFor({ textId: first.id, dates: { period: 'today' } })).toEqual(['closed'])
+})
+
+test('deleting a Text keeps its Words with their original sentences and Details', () => {
+  const text = core.addText('The bank was closed.')!
+  const { id } = markedWord(mark(text, 'bank'))
+  core.saveDetails(id, { meanings: [{ korean: '은행', examples: [] }], chunks: [] })
+
+  core.deleteText(text.id)
+
+  expect(core.getText(text.id)).toBeNull()
+  expect(core.listTexts()).toEqual([])
+  expect(core.listWords()).toMatchObject([
+    { id, written: 'bank', sentence: 'The bank was closed.', text: null }
+  ])
+  expect(core.getWord(id)!.details.meanings).toEqual([{ korean: '은행', examples: [] }])
+})
+
+test('a Text Word whose Text is deleted is still a Text Word', () => {
+  const text = core.addText('The bank was closed.')!
+  mark(text, 'bank')
+  core.deleteText(text.id)
+
+  expect(core.addStandaloneWord('bank')).toMatchObject({ outcome: 'added' })
+})
+
+const reminded = () => core.pickReminder().map(({ written }) => written)
+
+test('the Reminder is the 4 Words that have gone longest without being Opened', () => {
+  const text = core.addText('A quiet meadow.')!
+  addWordAt('first', 2026, 11, 1, 9, 0)
+  now = new Date(2026, 11, 2, 9, 0)
+  mark(text, 'meadow')
+  const third = addWordAt('third', 2026, 11, 3, 9, 0)
+  addWordAt('fourth', 2026, 11, 4, 9, 0)
+  addWordAt('fifth', 2026, 11, 5, 9, 0)
+
+  expect(reminded()).toEqual(['first', 'meadow', 'third', 'fourth'])
+
+  now = new Date(2026, 11, 6, 9, 0)
+  core.openWord(third.id)
+  expect(reminded()).toEqual(['first', 'meadow', 'fourth', 'fifth'])
+})
+
+test('a Word never Opened counts from when it was added', () => {
+  const old = addWordAt('old', 2026, 11, 1, 9, 0)
+  now = new Date(2026, 11, 3, 9, 0)
+  core.openWord(old.id)
+  addWordAt('added before that', 2026, 11, 2, 9, 0)
+  addWordAt('added after that', 2026, 11, 4, 9, 0)
+
+  expect(reminded()).toEqual(['added before that', 'old', 'added after that'])
+})
+
+test('with no Words the Reminder is empty', () => {
+  expect(core.pickReminder()).toEqual([])
 })

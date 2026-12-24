@@ -5,3 +5,13 @@ export function localDay(date: Date): string {
   const day = String(date.getDate()).padStart(2, '0')
   return `${year}-${month}-${day}`
 }
+
+/** The Monday to Sunday week that a moment falls in, as local calendar days. */
+export function localWeek(date: Date): { from: string; to: string } {
+  const daysSinceMonday = (date.getDay() + 6) % 7
+  const dayOfWeek = (index: number) =>
+    localDay(
+      new Date(date.getFullYear(), date.getMonth(), date.getDate() - daysSinceMonday + index)
+    )
+  return { from: dayOfWeek(0), to: dayOfWeek(6) }
+}

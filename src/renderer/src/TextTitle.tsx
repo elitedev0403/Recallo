@@ -3,9 +3,10 @@ import { useState } from 'react'
 interface Props {
   title: string
   onRename: (title: string) => void
+  onDelete: () => void
 }
 
-export function TextTitle({ title, onRename }: Props) {
+export function TextTitle({ title, onRename, onDelete }: Props) {
   const [newTitle, setNewTitle] = useState<string | null>(null)
 
   if (newTitle === null) {
@@ -13,6 +14,7 @@ export function TextTitle({ title, onRename }: Props) {
       <header>
         <h1 title={title}>{title}</h1>
         <button onClick={() => setNewTitle(title)}>Rename</button>
+        <button onClick={onDelete}>Delete</button>
       </header>
     )
   }

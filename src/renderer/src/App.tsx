@@ -100,8 +100,14 @@ function MainWindow({ failure }: { failure: string | null }) {
             Something went wrong: {failure}
           </p>
         )}
-        {view.name === 'text' && <TextReader key={view.id} id={view.id} />}
-        {view.name === 'words' && <WordList />}
+        {view.name === 'text' && (
+          <TextReader
+            key={view.id}
+            id={view.id}
+            onDeleted={() => setView({ name: 'new-text' })}
+          />
+        )}
+        {view.name === 'words' && <WordList texts={texts ?? []} />}
         {view.name === 'new-text' && (
           <NewText draft={draft} onChange={setDraft} onSave={() => void save()} />
         )}
