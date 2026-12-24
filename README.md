@@ -2,7 +2,15 @@
 
 A Windows desktop app for a Korean speaker learning English: save writing as Texts, collect unknown Words, and Review them. Terms are defined in [GLOSSARY.md](GLOSSARY.md); the plan is in [issue #1](https://github.com/elitedev0403/Recallo/issues/1).
 
-## Run
+## Install
+
+1. Download `Recallo-Setup-1.0.0.exe` from [Releases](https://github.com/elitedev0403/Recallo/releases) and run it.
+2. The installer isn't signed, so Windows may warn you. Choose **More info**, then **Run anyway**.
+3. For automatic Meanings, Examples and Chunks, [set up the AI](#set-up-the-ai).
+
+Recallo then starts with Windows and waits in the tray.
+
+## Run from source
 
 Needs Node.js 22.16 or later.
 

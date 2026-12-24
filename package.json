@@ -1,7 +1,7 @@
 {
   "name": "recallo",
   "productName": "Recallo",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Desktop vocabulary app for a Korean speaker learning English",
   "author": "elitedev0403",
@@ -42,6 +42,7 @@
     ],
     "win": {
       "target": "nsis",
+      "artifactName": "Recallo-Setup-${version}.${ext}",
       "icon": "resources/icon.png"
     },
     "nsis": {
