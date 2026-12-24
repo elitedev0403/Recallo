@@ -1,9 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { bridgeMethods, changedChannel, channelFor } from '../bridge'
+import { bridgeMethods, changedChannel, channelFor, shellMethods } from '../bridge'
 
 contextBridge.exposeInMainWorld('recallo', {
   ...Object.fromEntries(
-    bridgeMethods.map((method) => [
+    [...bridgeMethods, ...shellMethods].map((method) => [
       method,
       (...args: unknown[]) => ipcRenderer.invoke(channelFor(method), ...args)
     ])

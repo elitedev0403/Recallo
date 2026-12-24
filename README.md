@@ -20,6 +20,7 @@ Only one Recallo runs at a time, so quit an installed copy from its tray icon be
 Recallo stays in the tray when you close its window; quit it from the tray icon. Once installed, it also starts with Windows. You can turn that off in the Startup apps settings of Windows.
 
 - **Ctrl+Alt+S** saves the writing selected in any program as a Text. Programs running as administrator don't allow this.
+- **Ctrl+Alt+A** opens a small popup for adding a Word. It may not appear over games in exclusive fullscreen; borderless mode works.
 
 Recallo tells you what it saved through Windows notifications, which Do Not Disturb hides.
 

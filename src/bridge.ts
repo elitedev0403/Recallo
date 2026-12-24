@@ -20,8 +20,17 @@ export const bridgeMethods = [
 
 export type BridgeMethod = (typeof bridgeMethods)[number]
 
+/** What the interface may ask of the Shell. */
+export interface Shell {
+  closePopup(): void
+}
+
+export const shellMethods = ['closePopup'] as const satisfies (keyof Shell)[]
+
 export type Bridge = {
   [M in BridgeMethod]: (...args: Parameters<Core[M]>) => Promise<ReturnType<Core[M]>>
+} & {
+  [M in keyof Shell]: (...args: Parameters<Shell[M]>) => Promise<ReturnType<Shell[M]>>
 } & {
   /** Calls back when data was saved from outside this window. Returns a way to stop. */
   onChanged(callback: () => void): () => void
@@ -29,4 +38,4 @@ export type Bridge = {
 
 export const changedChannel = 'changed'
 
-export const channelFor = (method: BridgeMethod): string => `core:${method}`
+export const channelFor = (method: BridgeMethod | keyof Shell): string => `recallo:${method}`

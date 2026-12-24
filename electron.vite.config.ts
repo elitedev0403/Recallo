@@ -14,5 +14,10 @@ export default defineConfig({
   main: {},
   // Sandboxed preload scripts must be CommonJS.
   preload: { build: { rollupOptions: { output: { format: 'cjs', entryFileNames: '[name].js' } } } },
-  renderer: { plugins: [react(), relaxPolicyForDevServer] }
+  renderer: {
+    plugins: [react(), relaxPolicyForDevServer],
+    build: {
+      rollupOptions: { input: ['src/renderer/index.html', 'src/renderer/popup.html'] }
+    }
+  }
 })

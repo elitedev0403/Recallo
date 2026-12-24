@@ -1,10 +1,11 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, dialog, globalShortcut, ipcMain } from 'electron'
-import { bridgeMethods, channelFor } from '../bridge'
+import { bridgeMethods, channelFor, shellMethods, type Shell } from '../bridge'
 import { openCore, type Core } from '../core/core'
-import { showMainWindow } from './main-window'
+import { announceChange, showMainWindow } from './main-window'
 import { notify } from './notify'
+import { closePopup, preparePopup, showPopup } from './popup'
 import { saveSelectedText } from './save-text'
 import { startedWithWindows, startWithWindows } from './startup'
 import { showTray } from './tray'
@@ -12,13 +13,24 @@ import { showTray } from './tray'
 function connectBridge(core: Core): void {
   for (const method of bridgeMethods) {
     const call = core[method] as (...args: unknown[]) => unknown
-    ipcMain.handle(channelFor(method), (_event, ...args) => call(...args))
+    ipcMain.handle(channelFor(method), (event, ...args) => {
+      const result = call(...args)
+      announceChange(event.sender)
+      return result
+    })
+  }
+  const shell: Shell = { closePopup }
+  for (const method of shellMethods) {
+    ipcMain.handle(channelFor(method), () => shell[method]())
   }
 }
 
 function registerHotkeys(core: Core): void {
   if (!globalShortcut.register('Control+Alt+S', () => void saveSelectedText(core))) {
     notify('Ctrl+Alt+S is not available', 'Another program is using it, so it cannot save a Text.')
+  }
+  if (!globalShortcut.register('Control+Alt+A', showPopup)) {
+    notify('Ctrl+Alt+A is not available', 'Another program is using it, so it cannot add a Word.')
   }
 }
 
@@ -36,6 +48,7 @@ function start(): void {
   app.on('will-quit', () => core.close())
   connectBridge(core)
   showTray()
+  preparePopup()
   registerHotkeys(core)
   startWithWindows()
   if (!startedWithWindows()) showMainWindow()

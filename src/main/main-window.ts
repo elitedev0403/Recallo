@@ -49,4 +49,6 @@ export function showMainWindow(): void {
 }
 
 /** Tells the main window, if it is open, that data was saved from elsewhere. */
-export const announceChange = (): void => mainWindow?.webContents.send(changedChannel)
+export function announceChange(savedBy?: Electron.WebContents): void {
+  if (mainWindow && mainWindow.webContents !== savedBy) mainWindow.webContents.send(changedChannel)
+}

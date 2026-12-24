@@ -24,6 +24,7 @@ const keybd_event = user32.func(
   'void __stdcall keybd_event(uint8 key, uint8 scan, uint32 flags, uintptr extra)'
 )
 const GetForegroundWindow = user32.func('void * __stdcall GetForegroundWindow()')
+const SetForegroundWindow = user32.func('bool __stdcall SetForegroundWindow(void *window)')
 const GetClassNameW = user32.func('int __stdcall GetClassNameW(void *window, void *name, int length)')
 
 const GlobalAlloc = kernel32.func('void * __stdcall GlobalAlloc(uint32 flags, size_t size)')
@@ -36,6 +37,15 @@ const RtlMoveMemory = kernel32.func(
 )
 
 const wait = (milliseconds: number) => new Promise((done) => setTimeout(done, milliseconds))
+
+// --- Windows ---
+
+/** The window the user is working in, or null if there is none. */
+export const activeWindow = (): unknown => GetForegroundWindow()
+
+export function activateWindow(window: unknown): void {
+  if (window) SetForegroundWindow(window)
+}
 
 // --- Clipboard ---
 
