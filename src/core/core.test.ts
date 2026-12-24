@@ -205,3 +205,76 @@ test('Highlights are still there after a restart', () => {
 
   expect(highlighted(text)).toEqual(['give up'])
 })
+
+const addWord = (written: string): Word => {
+  const result = core.addStandaloneWord(written)
+  if (result?.outcome !== 'added') throw new Error(`Not added: ${written}`)
+  return result.word
+}
+
+const listed = () => core.listWords().map(({ written }) => written)
+
+test('a typed-in Word is saved trimmed, dated today and without a Text', () => {
+  const word = addWord('  give \t up ')
+
+  expect(core.getWord(word.id)).toMatchObject({
+    written: 'give up',
+    addedOn: '2026-12-24',
+    sentence: null,
+    text: null
+  })
+})
+
+test('a blank Word is not saved', () => {
+  expect(core.addStandaloneWord(' \t ')).toBeNull()
+  expect(core.listWords()).toEqual([])
+})
+
+test('a Standalone Word that already exists, ignoring case, is not saved again', () => {
+  const first = addWord('Café')
+
+  expect(core.addStandaloneWord(' CAFÉ ')).toMatchObject({
+    outcome: 'already-saved',
+    word: { id: first.id, written: 'Café' }
+  })
+  expect(listed()).toEqual(['Café'])
+})
+
+test('a Text Word is not a duplicate of a Standalone Word', () => {
+  const text = core.addText('The bank was closed.')!
+  mark(text, 'bank')
+
+  addWord('bank')
+
+  expect(listed()).toEqual(['bank', 'bank'])
+})
+
+test('every Word is listed newest first with its date', () => {
+  const text = core.addText('The bank was closed.')!
+  addWord('meadow')
+  now = new Date(2026, 11, 25, 9, 0)
+  mark(text, 'closed')
+  addWord('give up')
+
+  expect(core.listWords()).toMatchObject([
+    { written: 'give up', addedOn: '2026-12-25' },
+    { written: 'closed', addedOn: '2026-12-25' },
+    { written: 'meadow', addedOn: '2026-12-24' }
+  ])
+})
+
+test('a deleted Standalone Word leaves the list and can be added again', () => {
+  core.deleteWord(addWord('meadow').id)
+
+  expect(listed()).toEqual([])
+  addWord('meadow')
+})
+
+test('Words are still there after a restart', () => {
+  addWord('meadow')
+  core.close()
+
+  core = open()
+
+  expect(listed()).toEqual(['meadow'])
+})

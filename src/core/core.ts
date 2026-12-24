@@ -35,6 +35,10 @@ export type MarkResult =
   | { outcome: 'overlap' }
   | { outcome: 'no-word' }
 
+export type AddWordResult =
+  | { outcome: 'added'; word: Word }
+  | { outcome: 'already-saved'; word: Word }
+
 export interface Core {
   /** Returns null, saving nothing, when there is no writing in the input. */
   addText(pasted: string): Text | null
@@ -47,6 +51,10 @@ export interface Core {
   markWord(textId: number, start: number, end: number): MarkResult
   /** In reading order. */
   listHighlights(textId: number): Highlight[]
+  /** Returns null, saving nothing, when the input is blank. */
+  addStandaloneWord(typed: string): AddWordResult | null
+  /** Newest first. */
+  listWords(): Word[]
   getWord(id: number): Word | null
   /** Deleting a Text Word also removes its Highlight. */
   deleteWord(id: number): void
@@ -86,14 +94,18 @@ export function openCore({ databasePath, clock }: CoreOptions): Core {
     return row ? { ...row } : null
   }
 
+  const insertStandaloneWord = db.prepare(
+    'INSERT INTO words (written, added_on, added_at) VALUES (?, ?, ?)'
+  )
   const insertTextWord = db.prepare(
     `INSERT INTO words (written, added_on, added_at, text_id, start_at, end_at, sentence)
      VALUES (?, ?, ?, ?, ?, ?, ?)`
   )
-  const selectWord = db.prepare(
-    `SELECT words.id, written, words.added_on AS addedOn, sentence, text_id AS textId, title
-     FROM words LEFT JOIN texts ON texts.id = text_id WHERE words.id = ?`
-  )
+  const selectWords = `
+    SELECT words.id, written, words.added_on AS addedOn, sentence, text_id AS textId, title
+    FROM words LEFT JOIN texts ON texts.id = text_id`
+  const selectWord = db.prepare(`${selectWords} WHERE words.id = ?`)
+  const selectAllWords = db.prepare(`${selectWords} ORDER BY words.id DESC`)
   const selectHighlights = db.prepare(
     `SELECT id AS wordId, start_at AS start, end_at AS end
      FROM words WHERE text_id = ? ORDER BY start_at`
@@ -104,6 +116,8 @@ export function openCore({ databasePath, clock }: CoreOptions): Core {
     const row = selectWord.get(id) as unknown as WordRow | undefined
     return row ? toWord(row) : null
   }
+
+  const listWords = () => (selectAllWords.all() as unknown as WordRow[]).map(toWord)
 
   const listHighlights = (textId: number) =>
     (selectHighlights.all(textId) as unknown as Highlight[]).map((row) => ({ ...row }))
@@ -145,6 +159,20 @@ export function openCore({ databasePath, clock }: CoreOptions): Core {
       return { outcome: 'marked', word: getWord(Number(lastInsertRowid))! }
     },
     listHighlights,
+    addStandaloneWord(typed) {
+      const written = onOneLine(typed)
+      if (!written) return null
+      // SQLite ignores case only for unaccented letters, so compare here.
+      const existing = listWords().find(
+        (word) =>
+          word.sentence === null && word.written.toLowerCase() === written.toLowerCase()
+      )
+      if (existing) return { outcome: 'already-saved', word: existing }
+      const now = clock()
+      const { lastInsertRowid } = insertStandaloneWord.run(written, localDay(now), now.getTime())
+      return { outcome: 'added', word: getWord(Number(lastInsertRowid))! }
+    },
+    listWords,
     getWord,
     deleteWord(id) {
       deleteWord.run(id)

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CoreAccessContext, useCoreAccess, useCoreQuery } from './core-access'
 import { NewText } from './NewText'
 import { TextReader } from './TextReader'
+import { WordList } from './WordList'
 
 export function App() {
   const [revision, setRevision] = useState(0)
@@ -47,7 +48,7 @@ export function App() {
   )
 }
 
-type View = { name: 'new-text' } | { name: 'text'; id: number }
+type View = { name: 'new-text' } | { name: 'words' } | { name: 'text'; id: number }
 
 function MainWindow({ failure }: { failure: string | null }) {
   const { attempt } = useCoreAccess()
@@ -68,6 +69,12 @@ function MainWindow({ failure }: { failure: string | null }) {
       <nav aria-label="Main">
         <button className="primary" onClick={() => setView({ name: 'new-text' })}>
           New Text
+        </button>
+        <button
+          aria-current={view.name === 'words' ? 'page' : undefined}
+          onClick={() => setView({ name: 'words' })}
+        >
+          Words
         </button>
         {texts?.length === 0 && <p className="hint">Your saved Texts will appear here.</p>}
         <ul aria-label="Texts">
@@ -92,9 +99,9 @@ function MainWindow({ failure }: { failure: string | null }) {
             Something went wrong: {failure}
           </p>
         )}
-        {view.name === 'text' ? (
-          <TextReader key={view.id} id={view.id} />
-        ) : (
+        {view.name === 'text' && <TextReader key={view.id} id={view.id} />}
+        {view.name === 'words' && <WordList />}
+        {view.name === 'new-text' && (
           <NewText draft={draft} onChange={setDraft} onSave={() => void save()} />
         )}
       </main>

@@ -8,6 +8,8 @@ export const bridgeMethods = [
   'renameText',
   'markWord',
   'listHighlights',
+  'addStandaloneWord',
+  'listWords',
   'getWord',
   'deleteWord'
 ] as const
