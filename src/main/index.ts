@@ -4,6 +4,7 @@ import { app, dialog, ipcMain } from 'electron'
 import { bridgeMethods, channelFor, shellMethods, type Shell } from '../bridge'
 import { openCore, type Core } from '../core/core'
 import { hotkeyLabel } from '../hotkey-label'
+import { openBackupFolder, startBackups } from './backups'
 import { startHotkeys } from './hotkeys'
 import { announceChange, showMainWindow } from './main-window'
 import { notify } from './notify'
@@ -28,13 +29,14 @@ function connectBridge(core: Core, shell: Shell): void {
 }
 
 function start(): void {
+  const dataFolder = app.getPath('userData')
+  const backupFolder = join(dataFolder, 'backups')
   let core: Core
   try {
-    const dataFolder = app.getPath('userData')
     mkdirSync(dataFolder, { recursive: true })
     core = openCore({
       databasePath: join(dataFolder, 'recallo.db'),
-      backupFolder: join(dataFolder, 'backups'),
+      backupFolder,
       clock: () => new Date()
     })
   } catch (error) {
@@ -54,7 +56,8 @@ function start(): void {
     changeHotkey: hotkeys.change,
     resetHotkeys: hotkeys.reset,
     pauseHotkeys: hotkeys.pause,
-    resumeHotkeys: hotkeys.resume
+    resumeHotkeys: hotkeys.resume,
+    openBackupFolder: () => openBackupFolder(backupFolder)
   })
   showTray()
   preparePopup()
@@ -66,6 +69,7 @@ function start(): void {
       showMainWindow
     )
   }
+  startBackups(core)
   startWithWindows()
   if (!startedWithWindows()) showMainWindow()
 }

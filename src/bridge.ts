@@ -42,6 +42,7 @@ export interface Shell {
   resetHotkeys(): HotkeyChange
   pauseHotkeys(): void
   resumeHotkeys(): void
+  openBackupFolder(): Promise<void>
 }
 
 export const shellMethods = [
@@ -50,13 +51,14 @@ export const shellMethods = [
   'changeHotkey',
   'resetHotkeys',
   'pauseHotkeys',
-  'resumeHotkeys'
+  'resumeHotkeys',
+  'openBackupFolder'
 ] as const satisfies (keyof Shell)[]
 
 export type Bridge = {
   [M in BridgeMethod]: (...args: Parameters<Core[M]>) => Promise<ReturnType<Core[M]>>
 } & {
-  [M in keyof Shell]: (...args: Parameters<Shell[M]>) => Promise<ReturnType<Shell[M]>>
+  [M in keyof Shell]: (...args: Parameters<Shell[M]>) => Promise<Awaited<ReturnType<Shell[M]>>>
 } & {
   /** Calls back when data was saved from outside this window. Returns a way to stop. */
   onChanged(callback: () => void): () => void

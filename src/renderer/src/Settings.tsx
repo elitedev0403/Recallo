@@ -78,6 +78,11 @@ export function Settings() {
       >
         Reset both hotkeys
       </button>
+      <h2>Backups</h2>
+      <p>Recallo backs up your Texts and Words once a day and keeps the latest 14 backups.</p>
+      <button onClick={() => void attempt(() => window.recallo.openBackupFolder())}>
+        Open backup folder
+      </button>
     </section>
   )
 }

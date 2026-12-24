@@ -39,3 +39,14 @@ npm run typecheck
 - `src/renderer`: the interface.
 
 Your data is kept in `%APPDATA%\Recallo\recallo.db`, outside this folder.
+
+## Backups
+
+The first time Recallo runs each day it writes a copy of your data to `%APPDATA%\Recallo\backups`, keeping the latest 14. **Open backup folder** in Settings takes you there.
+
+To restore one:
+
+1. Quit Recallo from its tray icon.
+2. In `%APPDATA%\Recallo`, rename `recallo.db` to `recallo-old.db`. If there is a `recallo.db-journal`, rename it too.
+3. Copy the backup you want, such as `backups\recallo-2026-12-24.db`, into `%APPDATA%\Recallo` and rename the copy to `recallo.db`.
+4. Start Recallo. Once you have checked your Words, you can delete the renamed files.
